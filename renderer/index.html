@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:">
+<title>Let's play</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=Bricolage+Grotesque:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+  <!-- First run: pick where games go -->
+  <section id="setup" class="setup checker" hidden>
+    <div class="setup-card">
+      <h1>Where should your games go?</h1>
+      <p>Installed games will live in this folder. You can change it later.</p>
+
+      <div class="path-box">
+        <span id="pathText" class="path-text"></span>
+        <span id="recommended" class="pill pill-green">Recommended</span>
+      </div>
+      <p id="setupError" class="error" role="alert" hidden></p>
+
+      <div class="setup-actions">
+        <button id="browse" class="btn btn-white" type="button">Choose another folder</button>
+        <button id="useFolder" class="btn btn-yellow" type="button">Use this folder</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Launcher -->
+  <div id="app" class="app" hidden>
+    <aside class="sidebar">
+      <div class="logo">Let's play</div>
+
+      <nav class="side-nav" aria-label="Launcher">
+        <button class="nav-btn" data-view="store" type="button">Store</button>
+        <button class="nav-btn" data-view="library" type="button">
+          Library <span id="libCount" class="count">0</span>
+        </button>
+      </nav>
+
+      <div class="folder">
+        <div class="folder-label">Games are installed in</div>
+        <div id="folderPath" class="folder-path"></div>
+        <div class="folder-actions">
+          <button id="openFolder" class="link-btn light" type="button">Open</button>
+          <button id="changeFolder" class="link-btn light" type="button">Change</button>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main checker">
+      <header class="page-head">
+        <h1 id="pageTitle"></h1>
+        <p id="pageSub"></p>
+      </header>
+      <section id="grid" class="grid" aria-live="polite"></section>
+    </main>
+  </div>
+
+  <div id="toast" class="toast" role="status" hidden></div>
+
+  <script src="art.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,29 @@
+{
+  "name": "lets-play-launcher",
+  "productName": "Lets Play",
+  "version": "1.0.0",
+  "description": "The Let's play game launcher",
+  "main": "main.js",
+  "author": "Let's play",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder",
+    "dist:win": "electron-builder --win",
+    "dist:mac": "electron-builder --mac",
+    "dist:linux": "electron-builder --linux"
+  },
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.0.0"
+  },
+  "build": {
+    "appId": "com.letsplay.launcher",
+    "productName": "Lets Play",
+    "files": ["main.js", "preload.js", "games.json", "renderer/**/*"],
+    "extraResources": [{ "from": "games", "to": "games" }],
+    "win": { "target": "nsis" },
+    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true },
+    "mac": { "target": "dmg", "category": "public.app-category.games" },
+    "linux": { "target": "AppImage", "category": "Game" }
+  }
+}

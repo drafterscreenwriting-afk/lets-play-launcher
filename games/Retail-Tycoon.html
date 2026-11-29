@@ -1,0 +1,3543 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Corner Market</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500;600&family=Tilt+Neon&family=Caveat:wght@600&family=Courier+Prime:wght@400;700&display=swap">
+<style>
+/* Layout: tool palette | store floor plan (canvas) | ledger + inspector. Neon sign pinned bottom-right. */
+:root {
+  color-scheme: dark;
+  --bg: #101319;
+  --panel: #181c25;
+  --panel-2: #212634;
+  --line: #2f3646;
+  --fg: #e9ecf3;
+  --muted: #97a1b5;
+  --accent: #ffb340;
+  --accent-ink: #241600;
+  --good: #4fd98c;
+  --bad: #ff5d6f;
+  --neon-open: #58ffae;
+  --neon-closed: #ff4a6b;
+  --ui: 'Chakra Petch', system-ui, sans-serif;
+  --body: 'IBM Plex Sans', system-ui, sans-serif;
+  --mono: 'IBM Plex Mono', ui-monospace, monospace;
+}
+html, body { height: 100%; }
+/* hide scrollbars everywhere (scrolling still works) */
+* { scrollbar-width: none; -ms-overflow-style: none; }
+*::-webkit-scrollbar { display: none; width: 0; height: 0; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font: 14px/1.45 var(--body);
+}
+*, *::before, *::after { box-sizing: border-box; }
+button, input { font: inherit; color: inherit; }
+button:focus-visible, input:focus-visible, .tool:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.app {
+  height: 100%;
+  display: grid;
+  grid-template-columns: 176px minmax(0, 1fr) 304px;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 12px;
+  padding: 12px 16px;
+}
+
+/* ---------- HUD ---------- */
+.hud {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 24px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 14px;
+}
+.hud .name { display: grid; gap: 2px; min-width: 0; }
+.hud label.cap, .cap {
+  font: 600 10px/1 var(--ui);
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+#storeName {
+  background: transparent;
+  border: 0;
+  border-bottom: 1px dashed var(--line);
+  font: 700 20px/1.2 var(--ui);
+  width: 14ch;
+  max-width: 100%;
+  padding: 0 0 2px;
+}
+.stat { display: grid; gap: 3px; }
+.stat .v { font: 600 22px/1 var(--mono); font-variant-numeric: tabular-nums; }
+.stat .v.neg { color: var(--bad); }
+.clock { min-width: 150px; }
+.clock .bar { height: 5px; background: var(--panel-2); border-radius: 3px; overflow: hidden; margin-top: 2px; }
+.clock .bar i { display: block; height: 100%; width: 0; background: var(--accent); }
+.hud .spacer { flex: 1 1 0; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.seg button { background: var(--panel-2); border: 0; padding: 7px 11px; cursor: pointer; font: 600 12px var(--ui); color: var(--muted); }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+.btn {
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 7px 12px;
+  cursor: pointer;
+  font: 600 12px var(--ui);
+  letter-spacing: .03em;
+}
+.btn:hover { border-color: var(--muted); }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.btn.danger { color: var(--bad); }
+.btn:disabled { opacity: .4; cursor: not-allowed; }
+
+/* ---------- Tool palette ---------- */
+.tools {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 0;
+}
+.tools .grp { margin: 8px 2px 2px; }
+.tools .grp:first-child { margin-top: 0; }
+.tool {
+  display: grid;
+  grid-template-columns: 36px 1fr;
+  align-items: center;
+  gap: 8px;
+  background: var(--panel-2);
+  border: 1px solid transparent;
+  border-radius: 8px;
+  padding: 5px 8px 5px 5px;
+  cursor: pointer;
+  text-align: left;
+}
+.tool:hover { border-color: var(--line); }
+.tool[aria-pressed="true"] { border-color: var(--accent); background: #2a2417; }
+.tool canvas { width: 36px; height: 36px; border-radius: 6px; background: #2e3446; }
+.tool b { display: block; font: 600 12px/1.15 var(--ui); }
+.tool i { font: 500 11px var(--mono); color: var(--muted); font-style: normal; }
+
+/* ---------- Stage ---------- */
+.stage {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  background: #0b0d11;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+}
+#cv { width: 100%; height: 100%; object-fit: contain; display: block; touch-action: none; }
+.toast {
+  position: absolute;
+  left: 50%;
+  top: 12px;
+  transform: translate(-50%, -8px);
+  background: #000c;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 6px 14px;
+  font: 600 12px var(--ui);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .2s, transform .2s;
+  white-space: nowrap;
+  max-width: 92%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* ---------- Side panel ---------- */
+.side { min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding-bottom: 150px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+.card h3 { margin: 0 0 8px; font: 700 13px/1.2 var(--ui); letter-spacing: .08em; text-transform: uppercase; }
+.kv { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; margin: 0 0 10px; align-items: center; }
+.kv dt { color: var(--muted); }
+.kv dd { margin: 0; font: 600 13px var(--mono); font-variant-numeric: tabular-nums; text-align: right; }
+.meter { display: inline-block; vertical-align: middle; width: 70px; height: 6px; background: var(--panel-2); border-radius: 3px; overflow: hidden; margin-right: 6px; }
+.meter i { display: block; height: 100%; width: 50%; background: var(--good); }
+.tips ol { margin: 0; padding-left: 18px; color: var(--muted); display: grid; gap: 4px; }
+.tips ol b { color: var(--fg); font-weight: 600; }
+.chips { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 10px; }
+.chip {
+  display: grid; gap: 1px; text-align: left;
+  background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; cursor: pointer; min-width: 0;
+}
+.chip b { font: 600 12px/1.2 var(--ui); display: flex; align-items: center; gap: 6px; }
+.chip b::before { content: ''; width: 9px; height: 9px; border-radius: 50%; background: var(--sw); flex: none; }
+.chip span { font: 500 10.5px var(--mono); color: var(--muted); }
+.chip[aria-pressed="true"] { border-color: var(--accent); background: #2a2417; }
+.field { display: grid; gap: 4px; margin-bottom: 8px; }
+.nameRow { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.cbw { position: relative; display: inline-flex; flex: none; top: -6px; }
+.cbw::after {
+  content: attr(data-tip); position: absolute; left: 50%; bottom: calc(100% + 4px); transform: translateX(-50%);
+  background: #0c0e13; color: #e8ecf4; border: 1px solid var(--line); border-radius: 4px;
+  padding: 3px 7px; font: 600 11px/1.2 var(--ui); white-space: nowrap;
+  opacity: 0; pointer-events: none; transition: opacity .12s; z-index: 60;
+}
+.cbw:hover::after { opacity: 1; }
+#cb {
+  display: block; padding: 2px; margin: 0; width: auto; min-width: 0;
+  background: none; border: 0; border-radius: 0; box-shadow: none;
+  font-size: 26px; line-height: 1; cursor: pointer;
+  filter: grayscale(1); opacity: .2;
+}
+.stepper { display: grid; grid-template-columns: 34px 1fr 34px; gap: 6px; }
+.stepper button { background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; cursor: pointer; font: 700 16px var(--ui); }
+.stepper input {
+  width: 100%; min-width: 0; text-align: center; background: #0f1218; border: 1px solid var(--line); border-radius: 8px; padding: 6px;
+  font: 600 15px var(--mono);
+}
+.hint { font: 500 11px var(--mono); color: var(--muted); }
+.stockbar { height: 8px; background: var(--panel-2); border-radius: 4px; overflow: hidden; margin: 4px 0; }
+.stockbar i { display: block; height: 100%; width: 0; background: var(--accent); }
+.row { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.chk { display: flex; gap: 8px; align-items: center; color: var(--muted); margin: 6px 0 10px; }
+.chk input { accent-color: var(--accent); width: 16px; height: 16px; }
+.empty { color: var(--muted); margin: 0; }
+.lane { border: 1px solid var(--line); border-radius: 8px; padding: 8px; display: grid; gap: 6px; background: var(--panel-2); }
+.lane + .lane { margin-top: 8px; }
+.lane .lh { display: flex; justify-content: space-between; align-items: baseline; }
+.lane p { margin: 0; }
+.scanitem {
+  display: flex; justify-content: space-between; gap: 8px; text-align: left;
+  background: #0f1218; border: 1px solid var(--line); border-radius: 6px; padding: 7px 9px; cursor: pointer;
+  font: 500 12px var(--mono); font-variant-numeric: tabular-nums;
+}
+.scanitem[aria-pressed="true"] { border-color: var(--good); color: var(--good); text-decoration: line-through; }
+.tools > .btn { margin-bottom: 6px; }
+
+/* ---------- Neon sign ---------- */
+.sign {
+  position: fixed;
+  right: 16px;
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  width: 188px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  z-index: 20;
+  --tube: var(--neon-closed);
+}
+.sign.is-open { --tube: var(--neon-open); }
+.sign .chain { position: absolute; top: -16px; width: 2px; height: 18px; background: #525b6e; }
+.sign .chain.l { left: 34px; }
+.sign .chain.r { right: 34px; }
+.sign .board {
+  position: relative;
+  display: grid;
+  gap: 4px;
+  padding: 16px 12px 14px;
+  background: #07090c;
+  border: 3px solid #2b313d;
+  border-radius: 14px;
+  box-shadow: 0 12px 34px #000a, inset 0 0 24px #000;
+}
+.sign .board::before {
+  content: '';
+  position: absolute;
+  inset: 6px;
+  border: 2px solid var(--tube);
+  border-radius: 9px;
+  box-shadow: 0 0 6px var(--tube), 0 0 16px var(--tube), inset 0 0 8px var(--tube);
+}
+.sign .word {
+  font: 400 38px/1 'Tilt Neon', var(--ui);
+  letter-spacing: .08em;
+  text-align: center;
+  color: #232b27;
+  transition: color .25s, text-shadow .25s;
+}
+.sign:not(.is-open) .word.closed {
+  color: #ffe3e8;
+  text-shadow: 0 0 4px #fff8, 0 0 10px var(--neon-closed), 0 0 24px var(--neon-closed), 0 0 44px #ff4a6b99;
+}
+.sign.is-open .word.open {
+  color: #e6fff3;
+  text-shadow: 0 0 4px #fff8, 0 0 10px var(--neon-open), 0 0 24px var(--neon-open), 0 0 44px #58ffae88;
+}
+.sign:not(.is-open) .word.open { color: #1e2a24; }
+.sign.is-open .word.closed { color: #2d2024; }
+.sign .cap-line {
+  display: block;
+  margin-top: 6px;
+  text-align: center;
+  font: 600 10px var(--ui);
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: var(--muted);
+  text-shadow: 0 1px 2px #000;
+}
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes flick { 0%, 90%, 100% { opacity: 1; } 92% { opacity: .72; } 94% { opacity: 1; } 96% { opacity: .84; } }
+  .sign:not(.is-open) .word.closed, .sign.is-open .word.open { animation: flick 5s infinite; }
+}
+
+/* ---------- Modals ---------- */
+.modal {
+  position: fixed; inset: 0; z-index: 50;
+  display: grid; place-items: center;
+  background: #05070bd9;
+  padding: 16px;
+  overflow-y: auto;
+}
+.modal[hidden] { display: none; }
+.sheet { width: min(560px, 100%); display: grid; gap: 14px; }
+.sheet h2 { margin: 0; font: 700 22px var(--ui); }
+.sheet p { margin: 0; color: var(--muted); }
+
+
+.stars { position: relative; display: inline-block; font-size: 17px; letter-spacing: 2px; color: #3a4256; line-height: 1; }
+.stars i { position: absolute; left: 0; top: 0; overflow: hidden; white-space: nowrap; color: var(--accent); font-style: normal; width: 50%; }
+.loanrow { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+.sbox { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; display: grid; gap: 12px; max-height: calc(100vh - 110px); overflow: auto; }
+.sbox h2 { margin: 0; }
+.sbox h3 { margin: 4px 0 0; font: 700 13px/1.2 var(--ui); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.sbar { display: grid; grid-template-columns: 120px 1fr 44px; gap: 8px; align-items: center; font: 12px var(--mono); margin: 3px 0; }
+.sbar b { display: block; height: 9px; border-radius: 5px; background: var(--accent); }
+.sbox table { width: 100%; border-collapse: collapse; font: 12px var(--mono); }
+.sbox td, .sbox th { padding: 4px 6px; text-align: right; border-bottom: 1px solid var(--line); }
+.sbox th { color: var(--muted); font-weight: 500; }
+.sbox td:first-child, .sbox th:first-child { text-align: left; }
+.sbox .pos { color: var(--good); } .sbox .neg { color: var(--bad); }
+.check {
+  position: relative;
+  background: #f1ead6;
+  color: #2a2418;
+  border-radius: 6px;
+  padding: 18px 22px 16px;
+  font-family: 'Courier Prime', 'Courier New', monospace;
+  box-shadow: 0 18px 50px #000b;
+  background-image: repeating-linear-gradient(90deg, #00000008 0 2px, transparent 2px 6px);
+  display: grid;
+  gap: 12px;
+}
+.check .top { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: 12px; }
+.check .bank { font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
+.check .line { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.check .line small { font-size: 11px; }
+.check input {
+  flex: 1 1 140px; min-width: 0; background: transparent; border: 0; border-bottom: 1.5px solid #2a2418;
+  font: 700 18px 'Courier Prime', monospace; color: #2a2418; padding: 2px 0;
+}
+.check .amt { margin-left: auto; border: 2px solid #2a2418; padding: 4px 12px; font-weight: 700; font-size: 20px; }
+.check .words { border-bottom: 1.5px solid #2a2418; padding-bottom: 2px; font-size: 13px; }
+.check .bottom { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+.check .sig { font: 600 28px 'Caveat', cursive; color: #1d3a8a; border-bottom: 1.5px solid #2a2418; padding: 0 18px 0 6px; transform: rotate(-3deg); }
+.check .micr { font-size: 12px; letter-spacing: .2em; color: #4a4332; }
+
+.report { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; }
+.report table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.report td { padding: 7px 0; border-bottom: 1px solid var(--line); }
+.report td:last-child { text-align: right; font: 600 14px var(--mono); }
+.report tr.total td { border-bottom: 0; font-weight: 700; padding-top: 12px; }
+.pos { color: var(--good); }
+.neg { color: var(--bad); }
+
+@media (max-width: 960px) {
+  .app { height: auto; min-height: 100%; grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
+  .stage { aspect-ratio: 28 / 20; }
+  .tools { flex-direction: row; overflow-x: auto; overflow-y: hidden; }
+  .tools .grp { display: none; }
+  .tool { grid-template-columns: 36px auto; flex: none; }
+  .side { overflow: visible; padding-bottom: 130px; }
+  .sign { width: 150px; }
+  .sign .word { font-size: 30px; }
+  .hud .spacer { display: none; }
+}
+/* ---------- Whiteboard (bills) & notices ---------- */
+.stat .v.warn { color: var(--accent); }
+.wbwrap { width: min(800px, 100%); display: grid; gap: 26px; }
+.wb {
+  position: relative; padding: 14px 14px 18px; border-radius: 12px;
+  background: linear-gradient(180deg, #eef1f6 0%, #c3cad5 40%, #9ea8b7 100%);
+  box-shadow: 0 22px 60px #000b, inset 0 1px 0 #fff, inset 0 -3px 0 #727d8e;
+}
+.wb-surface {
+  position: relative; overflow: hidden; border-radius: 4px; padding: 20px 28px 22px; min-height: 440px;
+  color: #1b1f2a; font: 600 26px/1.15 'Caveat', 'Segoe Script', 'Bradley Hand', cursive;
+  background:
+    radial-gradient(90% 55% at 15% 0%, #ffffffd9 0%, #ffffff00 60%),
+    radial-gradient(45% 22% at 80% 70%, #cfd8e455 0%, #cfd8e400 100%),
+    radial-gradient(35% 16% at 25% 90%, #c9d3df55 0%, #c9d3df00 100%),
+    linear-gradient(180deg, #f8fafc, #eef2f7);
+  box-shadow: inset 0 0 0 2px #b4bcc9, inset 0 4px 14px #0000002b;
+}
+.wb-surface > * { position: relative; }
+.wb-surface .ghost { position: absolute; color: #4a4f5a; opacity: 1; font-size: 30px; pointer-events: none; user-select: none; white-space: nowrap; }
+.ghost.g1 { top: 96px; right: 28px; transform: rotate(-4deg); }
+.ghost.g2 { bottom: 70px; left: 40px; transform: rotate(2deg); }
+.ghost.g3 { top: 44%; right: 36%; transform: rotate(-9deg); font-size: 44px; }
+.wb-title {
+  margin: 0; display: inline-block; font: 600 58px/1 'Caveat', 'Segoe Script', cursive; color: #1d3a8a;
+  transform: rotate(-1.5deg); text-decoration: underline wavy #b3261e 2px; text-underline-offset: 8px;
+  text-shadow: 0 0 .6px currentColor;
+}
+.wb-sub { margin: 2px 0 12px; color: #2a2d36; font-size: 24px; transform: rotate(-.6deg); text-shadow: 0 0 .5px currentColor; }
+#wbRows { max-height: min(38vh, 320px); overflow-y: auto; padding-right: 8px; margin-right: -8px; }
+.wb-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 4px 18px;
+  padding: 6px 0 8px; transform: rotate(var(--tilt, 0deg)); border-bottom: 2px dotted #9aa6b8aa;
+}
+.wb-nm { font-size: 31px; color: #1d3a8a; line-height: 1; text-shadow: 0 0 .5px currentColor; }
+.wb-due { display: block; font-size: 21px; line-height: 1.05; text-shadow: 0 0 .4px currentColor; }
+.wb-due.ok { color: #1b6e3c; } .wb-due.warn { color: #b8620a; } .wb-due.late { color: #b3261e; }
+.wb-amt { font-size: 34px; color: #222; font-variant-numeric: tabular-nums; text-shadow: 0 0 .5px currentColor; }
+.wb-pay {
+  cursor: pointer; border: 0; color: #fff; font: 600 26px/1 'Caveat', 'Segoe Script', cursive;
+  padding: 6px 22px 8px; border-radius: 999px;
+  background: radial-gradient(circle at 30% 25%, #58c98a, #2f8f5b 70%);
+  box-shadow: 0 3px 0 #1b5a38, 0 7px 10px #0005;
+}
+.wb-pay:hover { filter: brightness(1.08); }
+.wb-pay:active { transform: translateY(2px); box-shadow: 0 1px 0 #1b5a38, 0 3px 6px #0005; }
+.wb-pay.all { background: radial-gradient(circle at 30% 25%, #ffcf7a, #e69a1c 70%); box-shadow: 0 3px 0 #9a6410, 0 7px 10px #0005; color: #2a1a00; }
+.wb-pay:focus-visible { outline: 3px solid #1d3a8a; outline-offset: 3px; }
+.wb-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 22px; margin-top: 16px; }
+.wb-total {
+  border: 3px solid #b3261e; border-radius: 255px 14px 225px 14px / 14px 225px 14px 255px;
+  padding: 4px 20px 6px; color: #b3261e; font-size: 30px; transform: rotate(-1deg); text-shadow: 0 0 .5px currentColor;
+}
+.wb-total b { font-weight: 600; margin-left: 10px; font-size: 36px; }
+.wb-cash { color: #1b6e3c; font-size: 28px; text-shadow: 0 0 .5px currentColor; }
+.wb-foot .wb-pay { margin-left: auto; }
+.wb-clear { margin: 18px 0 8px; font-size: 56px; color: #1b6e3c; transform: rotate(-2deg); text-shadow: 0 0 .6px currentColor; }
+.wb-msg { min-height: 30px; margin-top: 10px; font-size: 26px; color: #b3261e; text-shadow: 0 0 .5px currentColor; }
+.wb-msg.good { color: #1b6e3c; }
+.wb-paid { margin-top: 6px; font-size: 22px; color: #1b6e3c; opacity: .85; display: flex; flex-wrap: wrap; gap: 0 18px; }
+.wb-paid span { text-decoration: line-through; text-decoration-thickness: 2px; }
+.wb-paid em { font-style: normal; color: #4a5568; }
+.wb-tray {
+  position: absolute; left: 50%; bottom: -13px; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 12px; padding: 5px 16px 6px; border-radius: 0 0 10px 10px;
+  background: linear-gradient(#a7b0be, #7f899a); box-shadow: 0 6px 10px #0007;
+}
+.wb-tray .mk { width: 48px; height: 11px; border-radius: 6px; background: linear-gradient(90deg, #e7eaf0 0 22%, var(--c) 22%); box-shadow: 0 1px 0 #0005; }
+.wb-tray .er { width: 34px; height: 14px; border-radius: 3px; background: linear-gradient(#3b4a63 0 35%, #e8d9a8 35%); }
+.sheet .notice {
+  position: relative; background: #f6efdc; color: #2a2418; border-radius: 4px; padding: 24px 26px 20px;
+  font-family: 'Courier Prime', ui-monospace, monospace; border-top: 10px solid #b3261e;
+  box-shadow: 0 18px 50px #000a; transform: rotate(-.4deg);
+}
+.sheet .notice h2 { font: 700 21px 'Courier Prime', ui-monospace, monospace; letter-spacing: .06em; text-transform: uppercase; color: #b3261e; margin: 0 0 8px; padding-right: 130px; }
+.sheet .notice p { color: #3d3626; margin: 0 0 8px; }
+.sheet .notice .stamp {
+  position: absolute; top: 20px; right: 18px; border: 3px solid #b3261e; color: #b3261e; padding: 2px 10px; border-radius: 4px;
+  font: 700 16px 'Courier Prime', monospace; letter-spacing: .18em; transform: rotate(8deg); opacity: .88;
+}
+.sheet .notice table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 12px 0; }
+.sheet .notice td { padding: 5px 0; border-bottom: 1px dashed #b9ad8c; }
+.sheet .notice td:last-child { text-align: right; font-weight: 700; white-space: nowrap; padding-left: 10px; }
+.sheet .notice tr.tot td { border-bottom: 0; font-weight: 700; padding-top: 9px; }
+.sheet .notice .from { font-size: 12px; color: #6b6249; margin: 6px 0 0; }
+@media (max-width: 640px) {
+  .wb-surface { padding: 16px 16px 18px; font-size: 22px; min-height: 0; }
+  .wb-title { font-size: 42px; }
+  .wb-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .wb-row .wb-pay { grid-column: 1 / -1; justify-self: start; }
+  .wb-nm { font-size: 26px; } .wb-amt { font-size: 28px; }
+  .sheet .notice h2 { padding-right: 0; margin-top: 30px; }
+}
+
+/* ================= UI polish: cleaner HUD, tidy tool palette, collapsible side cards ================= */
+.hint:empty { display: none; }
+.hud { gap: 10px 16px; padding: 10px 14px; border-radius: 12px; background: linear-gradient(180deg, #1c212c, var(--panel)); }
+.hud .name { padding-right: 16px; border-right: 1px solid var(--line); }
+#storeName { border-bottom-color: transparent; border-radius: 4px; transition: border-color .15s; }
+#storeName:hover, #storeName:focus { border-bottom-color: var(--accent); outline: none; }
+.stats { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; }
+.stats .stat { background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 8px 14px; min-width: 96px; align-content: center; }
+.stats .stat .v { font-size: 19px; }
+.stats .clock { min-width: 160px; }
+.hud-actions { display: flex; align-items: center; gap: 6px; }
+.hud-actions .btn { background: transparent; color: var(--muted); }
+.hud-actions .btn:hover { color: var(--fg); background: var(--panel-2); border-color: var(--line); }
+#newGame:hover { color: var(--bad); border-color: var(--bad); }
+.seg { border-radius: 10px; background: var(--panel-2); }
+.seg button { padding: 8px 13px; background: transparent; }
+.seg button:hover { color: var(--fg); }
+.seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+.btn { border-radius: 9px; transition: border-color .15s, background .15s, color .15s; }
+
+/* side cards: collapsible */
+.side { gap: 10px; }
+.card { border-radius: 12px; padding: 12px 14px; background: linear-gradient(180deg, #1c212c, var(--panel)); }
+.card h3 { display: flex; align-items: center; gap: 8px; margin: 0; cursor: pointer; user-select: none; color: var(--fg); }
+.card h3:hover { color: var(--accent); }
+.card h3 .cap { float: none !important; margin-left: auto; text-transform: none; letter-spacing: .04em; font-size: 10.5px; }
+.card h3::after { content: ''; flex: none; width: 7px; height: 7px; margin: 0 2px 2px 6px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg); transition: transform .2s; }
+.card h3:not(:has(.cap))::after { margin-left: auto; }
+.card.collapsed h3::after { transform: rotate(-45deg); margin-bottom: 0; }
+.card:not(.collapsed) > h3 { margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.card.collapsed > :not(h3) { display: none !important; }
+.card .empty, .tips ol { font-size: 12.5px; line-height: 1.5; }
+.kv { margin-bottom: 12px; }
+.kv dt { font-size: 13px; }
+
+@media (min-width: 961px) {
+  .app { grid-template-columns: 212px minmax(0, 1fr) 324px; gap: 12px; }
+  .tools { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-content: start; padding: 12px; border-radius: 12px; background: linear-gradient(180deg, #1c212c, var(--panel)); }
+  .tools > .btn { grid-column: 1 / -1; margin: 0; }
+  .tools .grp { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; margin: 10px 0 0; color: var(--muted); }
+  .tools .grp:first-of-type { margin-top: 2px; }
+  .tools .grp::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+  .tool { grid-template-columns: 1fr; justify-items: center; text-align: center; gap: 6px; padding: 10px 6px 8px; border: 1px solid var(--line); border-radius: 10px; transition: transform .12s, border-color .12s, background .12s; }
+  .tool:hover { border-color: var(--muted); transform: translateY(-1px); }
+  .tool canvas { width: 46px; height: 46px; border-radius: 8px; }
+  .tool > span { display: grid; gap: 3px; justify-items: center; min-width: 0; }
+  .tool b { font-size: 11.5px; line-height: 1.2; }
+  .tool i { font-size: 11px; color: var(--accent); }
+  .tool[aria-pressed="true"] { border-color: var(--accent); background: #2a2417; box-shadow: 0 0 0 1px var(--accent), 0 4px 14px #ffb34026; }
+}
+/* ---------- multiplayer ---------- */
+#mpBtn { display: block; padding: 2px; margin: 0; width: auto; min-width: 0; background: none; border: 0; border-radius: 0; box-shadow: none; cursor: pointer; line-height: 0; position: relative; opacity: .85; }
+#mpBtn svg { width: 31px; height: 27px; display: block; }
+#mpBtn:hover { opacity: 1; }
+#mpBtn .dot { position: absolute; right: -1px; top: 1px; width: 8px; height: 8px; border-radius: 50%; background: var(--good); box-shadow: 0 0 6px var(--good); display: none; }
+#mpBtn.on .dot { display: block; }
+#mpModal { z-index: 60; }
+.mpbox { position: relative; background: linear-gradient(180deg, #1c212c, var(--panel)); border: 1px solid var(--line); border-radius: 14px; padding: 22px 24px 20px; display: grid; gap: 12px; box-shadow: 0 24px 70px #000b; }
+.mpbox h2 { margin: 0; text-align: center; letter-spacing: .04em; }
+.mpbox h3 { margin: 0; text-align: center; font: 700 12px/1.2 var(--ui); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+.mpclose { position: absolute; right: 10px; top: 8px; background: none; border: 0; color: var(--muted); font-size: 24px; line-height: 1; cursor: pointer; }
+.mpclose:hover { color: var(--fg); }
+.mpcode { display: flex; gap: 8px; justify-content: center; cursor: pointer; }
+.mpcode .d { width: 50px; height: 66px; display: grid; place-items: center; border-radius: 10px; background: #0f1218; border: 1px solid var(--line); font: 700 36px var(--mono); color: var(--accent); box-shadow: inset 0 0 14px #000a, 0 0 12px #ffb34022; }
+.mpcode.off .d { color: #3a4256; }
+.mpbox .mpstat, .mpbox .mpmsg { text-align: center; margin: 0; }
+.mpbox .mpmsg { min-height: 18px; color: var(--bad); font-size: 12.5px; }
+.mpdiv { height: 1px; background: var(--line); margin: 4px 0 2px; }
+.mpjoin { display: flex; gap: 8px; }
+.mpjoin input { flex: 1; min-width: 0; background: #0f1218; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font: 600 16px var(--mono); letter-spacing: .35em; text-align: center; }
+.mpload { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; background: radial-gradient(circle at 50% 38%, #1d2538, #07090d 72%); padding: 16px; overflow: hidden; }
+.mpload[hidden] { display: none; }
+.mpload::before { content: ''; position: absolute; inset: -50%; background: repeating-linear-gradient(90deg, #ffffff06 0 2px, transparent 2px 64px), repeating-linear-gradient(0deg, #ffffff06 0 2px, transparent 2px 64px); transform: perspective(500px) rotateX(62deg) translateY(30%); animation: mplgrid 6s linear infinite; }
+.mpl { position: relative; display: grid; gap: 14px; justify-items: center; text-align: center; max-width: 420px; }
+.mpl-sign { font: 400 40px/1 'Tilt Neon', var(--ui); letter-spacing: .08em; color: #e6fff3; text-shadow: 0 0 4px #fff8, 0 0 12px var(--neon-open), 0 0 30px var(--neon-open), 0 0 56px #58ffae88; animation: mplflick 3.2s infinite; }
+.mpl-scene { position: relative; width: min(380px, 80vw); height: 110px; display: flex; align-items: flex-end; justify-content: space-between; }
+.mpl-scene .p { width: 64px; height: 76px; fill: #e9ecf3; filter: drop-shadow(0 0 10px #58ffae88); animation: mplbob 1.4s ease-in-out infinite; }
+.mpl-scene .p.r { fill: #7f8ba3; animation-delay: -.7s; }
+.mpl-link { position: absolute; left: 76px; right: 76px; top: 46px; height: 6px; display: flex; justify-content: space-between; align-items: center; }
+.mpl-link i { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 10px var(--accent); animation: mplpulse 1.2s ease-in-out infinite; }
+.mpl-link i:nth-child(2) { animation-delay: .15s; } .mpl-link i:nth-child(3) { animation-delay: .3s; } .mpl-link i:nth-child(4) { animation-delay: .45s; } .mpl-link i:nth-child(5) { animation-delay: .6s; }
+.mpl h2 { margin: 0; font: 700 22px var(--ui); letter-spacing: .06em; }
+.mpl p { margin: 0; color: var(--muted); min-height: 20px; }
+.mpl-bar { width: min(320px, 76vw); height: 8px; border-radius: 4px; background: var(--panel-2); overflow: hidden; border: 1px solid var(--line); }
+.mpl-bar i { display: block; height: 100%; width: 40%; border-radius: 4px; background: linear-gradient(90deg, transparent, var(--accent), #fff6, var(--accent), transparent); animation: mplbar 1.5s ease-in-out infinite; }
+@keyframes mplbar { 0% { transform: translateX(-110%); } 100% { transform: translateX(260%); } }
+@keyframes mplbob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-9px); } }
+@keyframes mplpulse { 0%, 100% { transform: scale(.5); opacity: .35; } 50% { transform: scale(1.25); opacity: 1; } }
+@keyframes mplflick { 0%, 88%, 100% { opacity: 1; } 90% { opacity: .6; } 92% { opacity: 1; } 95% { opacity: .78; } }
+@keyframes mplgrid { to { background-position: 0 64px; } }
+@media (prefers-reduced-motion: reduce) { .mpload *, .mpload::before { animation: none !important; } }
+</style>
+
+<div class="app">
+  <header class="hud">
+    <div class="name">
+      <label class="cap" for="storeName">Store</label>
+      <div class="nameRow">
+        <input id="storeName" type="text" maxlength="24" value="Corner Market" autocomplete="off" spellcheck="false">
+        <span class="cbw" data-tip="Multiplayer"><button id="mpBtn" type="button" aria-label="Multiplayer: host or join a game"><svg viewBox="0 0 30 26" aria-hidden="true"><g fill="#7f8ba3"><circle cx="21" cy="8" r="4.6"/><path d="M12.5 24c0-5.6 3.8-9 8.5-9s8.5 3.4 8.5 9z"/></g><g fill="#e9ecf3" stroke="#1a1f29" stroke-width="3" stroke-linejoin="round" style="paint-order:stroke"><circle cx="10.5" cy="10" r="5"/><path d="M1 25c0-6 4.2-9.6 9.5-9.6S20 19 20 25z"/></g></svg><i class="dot"></i></button></span>
+      <span class="cbw" data-tip="Cloak"><button id="cb" class="chip" data-label="Cloak" aria-label="Cloak">🛡️</button></span>
+      </div>
+    </div>
+    <div class="stats">
+    <div class="stat"><span class="cap">Cash</span><span class="v" id="cash">$0.00</span></div>
+    <div class="stat"><span class="cap">Bills due</span><span class="v" id="billsV">$0.00</span></div>
+    <div class="stat"><span class="cap">Rating</span><span class="v"><span class="stars" id="stars" title="Rating">★★★★★<i>★★★★★</i></span></span></div>
+    <div class="stat clock">
+      <span class="cap" id="dayLabel">Day 1</span>
+      <span class="v" id="clock">8:00 AM</span>
+      <div class="bar"><i id="dayBar"></i></div>
+    </div>
+    </div>
+    <div class="spacer"></div>
+    <div class="seg" role="group" aria-label="Game speed" id="speed">
+      <button type="button" data-s="0" aria-pressed="false">Pause</button>
+      <button type="button" data-s="1" aria-pressed="true">1×</button>
+      <button type="button" data-s="2" aria-pressed="false">2×</button>
+      <button type="button" data-s="4" aria-pressed="false">4×</button>
+    </div>
+    <div class="hud-actions">
+    <span class="hint" id="saveNote" role="status"></span>
+    <button type="button" class="btn" id="statsBtn">Stats</button>
+    <button type="button" class="btn" id="muteBtn" aria-pressed="true">Sound: on</button>
+    <button type="button" class="btn" id="newGame">New game</button>
+    </div>
+  </header>
+
+  <aside class="tools" id="tools" aria-label="Build tools"></aside>
+
+  <main class="stage">
+    <canvas id="cv" aria-label="Store floor plan. Click tiles to build."></canvas>
+    <div class="toast" id="toast" role="status"></div>
+  </main>
+
+  <aside class="side">
+    <section class="card" id="lanes">
+      <h3>Checkout <span class="cap" style="float:right">Space = scan / charge</span></h3>
+      <div id="laneList"></div>
+    </section>
+
+    <section class="card" id="bank">
+      <h3>Bank loan</h3>
+      <dl class="kv">
+        <dt>Balance</dt><dd id="loanBal">$0.00</dd>
+        <dt>Interest</dt><dd id="loanRate">2% / day</dd>
+      </dl>
+      <div class="loanrow">
+        <button type="button" class="btn" id="loanBorrow">Borrow $5,000</button>
+        <button type="button" class="btn" id="loanRepay">Repay $5,000</button>
+        <button type="button" class="btn" id="loanAll">Repay all</button>
+      </div>
+      <p class="empty">Interest is charged every night and shows up in the daily report. Credit limit $40,000.</p>
+    </section>
+
+    <section class="card" id="billsCard">
+      <h3>Bills</h3>
+      <dl class="kv">
+        <dt>Owed</dt><dd id="bOwed">$0.00</dd>
+        <dt>Oldest bill</dt><dd id="bOld">None</dd>
+      </dl>
+      <button type="button" class="btn primary" id="bOpen" style="margin-bottom:8px">Open whiteboard</button>
+      <p class="empty" id="bNote"></p>
+    </section>
+
+    <section class="card">
+      <h3>Today</h3>
+      <dl class="kv">
+        <dt>Sales</dt><dd id="sSales">$0.00</dd>
+        <dt>Customers served</dt><dd id="sCust">0</dd>
+        <dt>Walked out</dt><dd id="sWalk">0</dd>
+        <dt>Reputation</dt><dd><span class="meter"><i id="repBar"></i></span><span id="repNum">50</span></dd>
+      </dl>
+      <button type="button" class="btn" id="restockAll">Restock nearby</button>
+    </section>
+
+    <section class="card" id="security">
+      <h3>Security</h3>
+      <p class="empty" style="margin-bottom:10px">Some shoppers steal. With an alarm, a siren sounds the moment one walks out the door with unpaid items and they run for it. Run into them before they get away to take the items back, or hire a security guard ($90/day, like a cashier). Once hired he stands on the grey circle outside your door and automatically chases down shoplifters and gets the items back.</p>
+      <label class="chk" id="guardRow" hidden><input type="checkbox" id="guardChk"> Hire a security guard ($90/day)</label>
+      <button type="button" class="btn primary" id="buyAlarm">Install alarm · $450.00</button>
+    </section>
+
+    <section class="card" id="feedback">
+      <h3>Feedback <span class="cap">price complaints today</span></h3>
+      <div id="fbList"></div>
+    </section>
+
+    <section class="card" id="insp">
+      <h3 id="iName">Inspector</h3>
+      <p class="empty" id="iEmpty">Choose Select, then click a shelf, fridge or bin to pick a product, set a price and order stock.</p>
+      <div id="iBody" hidden>
+        <div id="iStockUi">
+          <div class="cap" style="margin-bottom:6px">Product</div>
+          <div class="chips" id="iChips"></div>
+          <div class="field" id="iPriceField">
+            <span class="cap">Price</span>
+            <div class="stepper">
+              <button type="button" id="pMinus" aria-label="Lower price">−</button>
+              <input id="pIn" type="number" step="0.05" min="0.05" inputmode="decimal" aria-label="Selling price">
+              <button type="button" id="pPlus" aria-label="Raise price">+</button>
+            </div>
+            <span class="hint" id="iMeta"></span>
+          </div>
+          <div class="cap">Stock</div>
+          <div class="stockbar"><i id="iBar"></i></div>
+          <div class="hint" id="iStock"></div>
+          <div class="row">
+            <button type="button" class="btn" data-add="5">Order 5</button>
+            <button type="button" class="btn" data-add="10">Order 10</button>
+            <button type="button" class="btn primary" id="iFill">Fill</button>
+          </div>
+          <label class="chk"><input type="checkbox" id="iAuto"> Auto-reorder when low ($15 delivery)</label>
+        </div>
+        <p class="empty" id="iNote" hidden></p>
+        <label class="chk" id="iCashierRow" hidden><input type="checkbox" id="iCashier"> Cashier hired ($90/day). Untick to let go</label>
+        <button type="button" class="btn danger" id="iDemo">Demolish (refund 50%)</button>
+      </div>
+    </section>
+
+    <section class="card tips" id="tips">
+      <h3>Opening day</h3>
+      <ol>
+        <li><b>Listen</b> to shoppers who stop and complain about a price. Press Space next to them.</li>
+        <li><b>Walk</b> with WASD or the arrow keys (hold Shift to run). Press Space near things to use them.</li>
+        <li><b>Build</b> shelves, a fridge and a produce bin inside the store. Press R to rotate.</li>
+        <li><b>Select</b> each one, pick a product and order stock.</li>
+        <li>Place a <b>register</b> (an L of four tiles). You ring customers up yourself.</li>
+        <li>Mount a <b>whiteboard</b> on any wall (Office). Rent and utilities are paid there, and the store won't open without it.</li>
+        <li>Flip the <b>sign</b> to open. The clock only runs while you're open.</li>
+      </ol>
+      <p class="hint" style="margin:10px 0 0">Two stocked produce bins holding the same item merge into one double bin.</p>
+    </section>
+  </aside>
+
+  <button class="sign" id="sign" type="button" role="switch" aria-checked="false" aria-label="Store sign. Currently closed. Activate to open the store.">
+    <span class="chain l"></span><span class="chain r"></span>
+    <span class="board"><span class="word open">OPEN</span><span class="word closed">CLOSED</span></span>
+    <span class="cap-line" id="signCap">Click to open</span>
+  </button>
+</div>
+
+<div class="modal" id="checkModal" hidden>
+  <div class="sheet">
+    <h2>Your start-up funds have arrived</h2>
+    <div class="check">
+      <div class="top"><span class="bank">Main Street Savings &amp; Trust</span><span id="chkDate">Oct 11, 2026</span></div>
+      <div class="line"><small>PAY TO THE<br>ORDER OF</small><input id="chkName" type="text" maxlength="24" value="Corner Market" aria-label="Name your store" autocomplete="off" spellcheck="false"><span class="amt">$25,000.00</span></div>
+      <div class="words">Twenty-five thousand and 00/100 ------------------- Dollars</div>
+      <div class="bottom"><span><small>MEMO</small> Store start-up funds</span><span class="sig">Grand Opening</span></div>
+      <div class="micr">⑆ 021000 ⑆ 4418 ⑈ 1001</div>
+    </div>
+    <p>Name your store on the check, then deposit it. Everything you build comes out of this cash.</p>
+    <button type="button" class="btn primary" id="depositBtn" style="padding:12px 16px;font-size:14px">Deposit check</button>
+    <button type="button" class="btn" id="chkJoin" style="padding:10px 16px;font-size:13px">Join a friend's game instead</button>
+  </div>
+</div>
+
+<div class="modal" id="statsModal" hidden>
+  <div class="sheet" style="width:min(680px,100%)">
+    <div class="sbox">
+      <h2>Store stats</h2>
+      <h3>Profit per day</h3>
+      <div id="stChart"></div>
+      <h3>Best sellers (all time)</h3>
+      <div id="stBest"></div>
+      <h3>Theft vs. security</h3>
+      <dl class="kv" id="stTheft"></dl>
+      <h3>Recent days</h3>
+      <table id="stTable"></table>
+    </div>
+    <button type="button" class="btn primary" id="statsClose" style="padding:12px 16px;font-size:14px">Close</button>
+  </div>
+</div>
+
+<div class="modal" id="reportModal" hidden>
+  <div class="sheet">
+    <div class="report">
+      <h2 id="rTitle">Day 1 complete</h2>
+      <table id="rTable"></table>
+    </div>
+    <button type="button" class="btn primary" id="nextDay" style="padding:12px 16px;font-size:14px">Start next day</button>
+  </div>
+</div>
+
+<div class="modal" id="boardModal" hidden role="dialog" aria-modal="true" aria-labelledby="wbTitle">
+  <div class="wbwrap">
+    <div class="wb">
+      <div class="wb-surface">
+        <span class="ghost g1" aria-hidden="true">order milk x6 ??</span>
+        <span class="ghost g2" aria-hidden="true">call Ray re: fridge</span>
+        <span class="ghost g3" aria-hidden="true">+12 / -3</span>
+        <h2 class="wb-title" id="wbTitle">Bills due</h2>
+        <div class="wb-sub" id="wbSub"></div>
+        <div id="wbRows"></div>
+        <div class="wb-foot" id="wbFoot"></div>
+        <div class="wb-msg" id="wbMsg" role="status" aria-live="polite"></div>
+        <div class="wb-paid" id="wbPaid"></div>
+      </div>
+      <div class="wb-tray" aria-hidden="true"><i class="mk" style="--c:#1d3a8a"></i><i class="mk" style="--c:#b3261e"></i><i class="mk" style="--c:#1b6e3c"></i><i class="er"></i></div>
+    </div>
+    <button type="button" class="btn primary" id="wbClose" style="padding:12px 16px;font-size:14px">Close whiteboard</button>
+  </div>
+</div>
+
+<div class="modal" id="noticeModal" hidden role="alertdialog" aria-modal="true" aria-labelledby="ntTitle">
+  <div class="sheet">
+    <div class="notice">
+      <span class="stamp" id="ntStamp">PAST DUE</span>
+      <h2 id="ntTitle">Past due notice</h2>
+      <p id="ntBody"></p>
+      <table id="ntTable"></table>
+      <p class="from">Main Street Properties &amp; City Power &amp; Water</p>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button type="button" class="btn primary" id="ntGo" style="padding:12px 16px;font-size:14px">OK, I will go pay</button>
+      <button type="button" class="btn" id="ntClose" style="padding:12px 16px;font-size:14px">Dismiss</button>
+    </div>
+  </div>
+</div>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="per" viewBox="0 0 20 24"><circle cx="10" cy="7" r="4.6"/><path d="M1 23c0-5.6 4-9 9-9s9 3.4 9 9z"/></symbol></svg>
+
+<div class="modal" id="mpModal" hidden role="dialog" aria-modal="true" aria-labelledby="mpTitle">
+  <div class="sheet" style="width:min(460px,100%)">
+    <div class="mpbox">
+      <button type="button" class="mpclose" id="mpClose" aria-label="Close">&times;</button>
+      <div id="mpHostBox" style="display:grid;gap:12px">
+        <h2 id="mpTitle">Host Game</h2>
+        <div class="mpcode off" id="mpCode" title="Click to copy"></div>
+        <p class="mpstat" id="mpStat"></p>
+      </div>
+      <p class="mpstat" id="mpConn" hidden></p>
+      <div id="mpJoinBox" style="display:grid;gap:10px">
+        <div class="mpdiv"></div>
+        <h3>Join game</h3>
+        <div class="mpjoin"><input id="mpJoin" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="5" placeholder="00000" autocomplete="off" aria-label="5-digit game code"><button type="button" class="btn primary" id="mpGo">Join</button></div>
+        <p class="mpmsg" id="mpMsg" role="alert"></p>
+      </div>
+      <button type="button" class="btn danger" id="mpLeave" hidden>Disconnect</button>
+    </div>
+  </div>
+</div>
+
+<div class="mpload" id="mpLoad" hidden role="alertdialog" aria-modal="true" aria-labelledby="mpLoadTitle">
+  <div class="mpl">
+    <div class="mpl-sign">Corner Market</div>
+    <div class="mpl-scene">
+      <svg class="p l" viewBox="0 0 20 24" aria-hidden="true"><use href="#per"/></svg>
+      <span class="mpl-link"><i></i><i></i><i></i><i></i><i></i></span>
+      <svg class="p r" viewBox="0 0 20 24" aria-hidden="true"><use href="#per"/></svg>
+    </div>
+    <h2 id="mpLoadTitle">Joining</h2>
+    <p id="mpLoadStep" aria-live="polite"></p>
+    <div class="mpl-bar"><i></i></div>
+    <div style="display:flex;gap:8px"><button type="button" class="btn primary" id="mpLoadBtn" hidden>Reload</button><button type="button" class="btn" id="mpLoadCancel">Cancel</button></div>
+  </div>
+</div>
+
+<script>
+(() => {
+'use strict';
+
+/* ================= constants ================= */
+const TS = 32, COLS = 28, ROWS = 20, CW = COLS * TS, CH = ROWS * TS;
+const SHELL = { x0: 2, y0: 2, x1: 25, y1: 15 };
+const DOOR_X = [13, 14];
+const RENT = 240, DELIVERY = 15;
+const BOARD_COST = 150, BILL_GRACE = 14;
+const BDIR = [[0, -1], [1, 0], [0, 1], [-1, 0]]; // direction from a wall toward the room it faces: N, E, S, W
+const DAY_START = 480, DAY_END = 1200, MIN_PER_SEC = 5;
+const WALK = 2.3;
+const SAVE_KEY = 'cornerMarket.save.v2';
+const NET = { mode: 'solo', me: 0, ready: false, link: null, hosting: false, joining: false, code: '', online: null, lastRx: 0, pendingSel: null };
+let actor = 0, simToast = false;
+const mine = () => actor === NET.me;
+const WAGE = 90;
+const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+
+const FIX = {
+  shelf:   { n: 'Dry goods shelf', cost: 220, cap: 48 },
+  fridge:  { n: 'Fridge',          cost: 450, cap: 20 },
+  freezer: { n: 'Freezer',         cost: 1100, cap: 32 },
+  bin:     { n: 'Produce bin',     cost: 90,  cap: 30 },
+  rack:    { n: 'Snack rack',      cost: 80,  cap: 20 },
+  counter: { n: 'Checkout counter', cost: 350 },
+  plant:   { n: 'Plant',           cost: 30 }
+};
+const P = {
+  cereal:   { n: 'Cereal',       t: 'shelf', cost: 2.2, mkt: 4.5, pop: .8,  c: '#e9a23b' },
+  pasta:    { n: 'Pasta',        t: 'shelf', cost: 1.1, mkt: 2.5, pop: .7,  c: '#f1d27a' },
+  soup:     { n: 'Canned soup',  t: 'shelf', cost: .9,  mkt: 2.2, pop: .7,  c: '#d8574b' },
+  chips:    { n: 'Chips',        t: 'shelf', cost: 1.4, mkt: 3.5, pop: .9,  c: '#f3c13a' },
+  cookies:  { n: 'Cookies',      t: 'shelf', cost: 1.6, mkt: 3.8, pop: .8,  c: '#a9703f' },
+  coffee:   { n: 'Coffee',       t: 'shelf', cost: 5,   mkt: 10.5, pop: .6, c: '#7a553b' },
+  batteries:{ n: 'Batteries',    t: 'shelf', cost: 3.5, mkt: 8,   pop: .45, c: '#47b0e6' },
+  towels:   { n: 'Paper towels', t: 'shelf', cost: 2.4, mkt: 5.5, pop: .55, c: '#e8edf5' },
+  milk:     { n: 'Milk',         t: 'fridge', cost: 2,  mkt: 4.2, pop: 1,   c: '#eef3ff' },
+  soda:     { n: 'Soda 6-pack',  t: 'fridge', cost: 3.2, mkt: 6.5, pop: .9, c: '#e0453f' },
+  juice:    { n: 'Orange juice', t: 'fridge', cost: 2.4, mkt: 5,  pop: .75, c: '#f59a2e' },
+  eggs:     { n: 'Eggs',         t: 'fridge', cost: 2,  mkt: 4.5, pop: .85, c: '#e8d9b8' },
+  yogurt:   { n: 'Yogurt',       t: 'fridge', cost: .7, mkt: 1.8, pop: .6,  c: '#e58fb5' },
+  cheese:   { n: 'Cheese',       t: 'fridge', cost: 2.6, mkt: 5.5, pop: .6, c: '#f3d04a' },
+  icecream: { n: 'Ice cream',    t: 'freezer', cost: 2.6, mkt: 6, pop: .8,  c: '#f7b6d2' },
+  pizza:    { n: 'Frozen pizza', t: 'freezer', cost: 3,  mkt: 7,  pop: .8,  c: '#e8803a' },
+  fveg:     { n: 'Frozen veg',   t: 'freezer', cost: 1.2, mkt: 3, pop: .5,  c: '#4fb86b' },
+  waffles:  { n: 'Waffles',      t: 'freezer', cost: 1.8, mkt: 4, pop: .55, c: '#d9a85a' },
+  apples:   { n: 'Apples',       t: 'bin', cost: .5, mkt: 1.2, pop: .9, c: '#d9393a' },
+  bananas:  { n: 'Bananas',      t: 'bin', cost: .3, mkt: .8,  pop: .9, c: '#f4d03a' },
+  oranges:  { n: 'Oranges',      t: 'bin', cost: .5, mkt: 1.3, pop: .7, c: '#f28c28' },
+  potatoes: { n: 'Potatoes',     t: 'bin', cost: .4, mkt: 1,   pop: .6, c: '#b99062' },
+  tomatoes: { n: 'Tomatoes',     t: 'bin', cost: .6, mkt: 1.6, pop: .6, c: '#e5472f' },
+  candy:    { n: 'Candy bar',    t: 'rack', cost: .5, mkt: 1.5, pop: .9, c: '#e84a8a' },
+  gum:      { n: 'Gum',          t: 'rack', cost: .4, mkt: 1.2, pop: .7, c: '#5ad1a8' },
+  jerky:    { n: 'Beef jerky',   t: 'rack', cost: 2,  mkt: 5,   pop: .5, c: '#9a4a35' },
+  energy:   { n: 'Energy bar',   t: 'rack', cost: .9, mkt: 2.4, pop: .6, c: '#6c7cf0' }
+};
+const TOOLS = [
+  { g: 'Tools' },
+  { id: 'select', n: 'Select', sub: 'inspect & stock' },
+  { id: 'erase', n: 'Demolish', sub: '50% refund' },
+  { g: 'Structure' },
+  { id: 'wall', n: 'Wall', cost: 12 },
+  { id: 'door', n: 'Door', cost: 60 },
+  { g: 'Fixtures' },
+  { id: 'shelf', n: 'Shelf (2 tiles)', cost: 220 },
+  { id: 'fridge', n: 'Fridge', cost: 450 },
+  { id: 'freezer', n: 'Freezer (2 tiles)', cost: 1100 },
+  { id: 'bin', n: 'Produce bin', cost: 90 },
+  { id: 'rack', n: 'Snack rack', cost: 80 },
+  { id: 'counter', n: 'Register (L, 4)', cost: 350 },
+  { id: 'plant', n: 'Plant', cost: 30 },
+  { g: 'Office' },
+  { id: 'whiteboard', n: 'Whiteboard', cost: BOARD_COST }
+];
+const COST = { wall: 12, door: 60 };
+const SHAPES = {
+  shelf: { tiles: [[0, 0], [1, 0]] },
+  freezer: { tiles: [[0, 0], [1, 0]] },
+  counter: { tiles: [[0, 0], [1, 0], [2, 0], [0, 1]], pocket: [1, 1] }
+};
+function shapeFor(t, r) {
+  const base = SHAPES[t] || { tiles: [[0, 0]] };
+  const rot = p => [-p[1], p[0]];
+  let tiles = base.tiles.map(p => p.slice()), pocket = base.pocket ? base.pocket.slice() : null;
+  for (let i = 0; i < r; i++) { tiles = tiles.map(rot); if (pocket) pocket = rot(pocket); }
+  const mx = Math.min(...tiles.map(p => p[0])), my = Math.min(...tiles.map(p => p[1]));
+  tiles = tiles.map(p => [p[0] - mx, p[1] - my]);
+  if (pocket) pocket = [pocket[0] - mx, pocket[1] - my];
+  return { tiles, pocket, w: Math.max(...tiles.map(p => p[0])) + 1, h: Math.max(...tiles.map(p => p[1])) + 1 };
+}
+Object.keys(FIX).forEach(k => COST[k] = FIX[k].cost);
+COST.whiteboard = BOARD_COST;
+
+const SHIRTS = ['#e0645a', '#4f8fe0', '#58b97a', '#e3b34a', '#a46ad8', '#e07fb0', '#4fc0c0', '#d98a4a'];
+const SKINS = ['#f2c9a0', '#d9a273', '#a9754c', '#7a4f33', '#f6d6b8'];
+const HAIR = ['#2b2118', '#6b4a2b', '#c9a24a', '#8c8c92', '#a33d2a', '#15171c'];
+
+/* ================= helpers ================= */
+const $ = s => document.querySelector(s);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const rnd = (a, b) => a + Math.random() * (b - a);
+const idx = (x, y) => y * COLS + x;
+const inb = (x, y) => x >= 0 && y >= 0 && x < COLS && y < ROWS;
+const money = n => (n < 0 ? '-' : '') + '$' + Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const r2 = n => Math.round(n * 100) / 100;
+function clock(m) {
+  const h = Math.floor(m / 60) % 24, mm = Math.floor(m % 60);
+  const ap = h >= 12 ? 'PM' : 'AM';
+  return ((h + 11) % 12 + 1) + ':' + String(mm).padStart(2, '0') + ' ' + ap;
+}
+function rr(c, x, y, w, h, r) {
+  c.beginPath();
+  c.moveTo(x + r, y);
+  c.arcTo(x + w, y, x + w, y + h, r);
+  c.arcTo(x + w, y + h, x, y + h, r);
+  c.arcTo(x, y + h, x, y, r);
+  c.arcTo(x, y, x + w, y, r);
+  c.closePath();
+}
+function circ(c, x, y, r) { c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill(); }
+
+/* ================= world ================= */
+let cells, W, custId = 0, rot = 0;
+function isShell(x, y) {
+  const { x0, y0, x1, y1 } = SHELL;
+  return ((x === x0 || x === x1) && y >= y0 && y <= y1) || ((y === y0 || y === y1) && x >= x0 && x <= x1);
+}
+const buildable = (x, y) => x >= 3 && x <= 24 && y >= 3 && y <= 14;
+
+function resetWorld(started) {
+  cells = new Array(COLS * ROWS).fill(null);
+  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+    if (!isShell(x, y)) continue;
+    cells[idx(x, y)] = { t: (y === SHELL.y1 && DOOR_X.includes(x)) ? 'gate' : 'wall', perm: 1, x, y, w: 1, h: 1, tiles: [[x, y]] };
+  }
+  W = {
+    cash: 25000, shownCash: 0, day: 1, minutes: DAY_START, open: false, speed: 1, rep: 50,
+    name: 'Corner Market', started: !!started, reporting: false, ver: 0, sel: null,
+    players: [
+      { x: 13.5, y: 16.5, face: 1, walk: 0, moving: false, active: true, tie: '#d11f2f' },
+      { x: 14.5, y: 16.5, face: 1, walk: 0, moving: false, active: false, tie: '#2a6bff' }
+    ],
+    get player() { return this.players[actor]; },
+    customers: [], floats: [], spawnAcc: 0, everOpened: false, alarm: false, alarmT: 0, thiefHinted: false, guard: null, guardHired: false,
+    loan: 0, pending: 0, hist: [], sold: {}, repAcc: 0, lastStars: null,
+    board: null, bills: [], paidLog: [], billSeq: 1, billedDay: 0, noticeDay: 0,
+    st: freshStats()
+  };
+}
+function freshStats() { return { rev: 0, cogs: 0, cust: 0, walk: 0, stolen: 0, caught: 0, per: {}, gripes: {}, heard: 0, savedGuard: 0, savedSelf: 0, repStart: W ? W.rep : 50 }; }
+
+function save() {
+  if (!W.started || NET.mode === 'guest') return;
+  try {
+    const list = [];
+    for (const c of all()) {
+      if (c.perm) continue;
+      const o = {};
+      for (const k in c) if (k[0] !== '_') o[k] = c[k];
+      list.push(o);
+    }
+    localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, cash: W.cash, day: W.day, minutes: W.minutes, rep: W.rep, name: W.name, list, st: W.st, everOpened: W.everOpened, alarm: W.alarm, guardHired: !!W.guardHired, loan: W.loan || 0, pending: W.pending || 0, hist: W.hist || [], sold: W.sold || {}, rs: !!W.reportShown, board: W.board, bills: W.bills, paidLog: W.paidLog, billSeq: W.billSeq, billedDay: W.billedDay, noticeDay: W.noticeDay }));
+    saveNote.textContent = 'Saved ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    saveNote.style.color = '';
+  } catch (e) {
+    saveNote.textContent = 'Saving is unavailable in this view';
+    saveNote.style.color = 'var(--bad)';
+  }
+}
+let saveTimer;
+function saveSoon() { clearTimeout(saveTimer); saveTimer = setTimeout(save, 700); }
+function load() {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) return false;
+    const d = JSON.parse(raw);
+    if (!d || d.v !== 1) return false;
+    resetWorld(true);
+    W.cash = d.cash; W.shownCash = d.cash; W.day = d.day; W.minutes = d.minutes; W.rep = d.rep; W.name = d.name || W.name;
+    W.st = Object.assign(freshStats(), d.st || {}); W.everOpened = !!d.everOpened; W.alarm = !!d.alarm; W.guardHired = !!d.guardHired;
+    W.loan = d.loan || 0; W.pending = d.pending || 0; W.hist = d.hist || []; W.sold = d.sold || {};
+    for (const o of d.list) {
+      if (!o.tiles) continue;
+      for (const [tx, ty] of o.tiles) if (buildable(tx, ty)) cells[idx(tx, ty)] = o;
+    }
+    W.bills = Array.isArray(d.bills) ? d.bills.filter(b => b && b.amt > 0) : [];
+    W.paidLog = Array.isArray(d.paidLog) ? d.paidLog.slice(0, 6) : [];
+    W.billSeq = d.billSeq || (W.bills.reduce((m, b) => Math.max(m, b.id || 0), 0) + 1);
+    W.billedDay = d.billedDay || 0; W.noticeDay = d.noticeDay || 0;
+    W.board = null;
+    if (d.board && d.board.d >= 0 && d.board.d < 4) {
+      const bc = inb(d.board.x, d.board.y) ? cells[idx(d.board.x, d.board.y)] : null;
+      if (bc && bc.t === 'wall') W.board = { x: d.board.x, y: d.board.y, d: d.board.d };
+    }
+    if (W.minutes >= DAY_END) {
+      if (d.rs) { W.day++; W.minutes = DAY_START; W.st = freshStats(); }
+      else { W.reporting = true; W.reportShown = false; }
+    }
+    return true;
+  } catch (e) { return false; }
+}
+
+/* ================= pathfinding ================= */
+function walkable(x, y) {
+  if (!inb(x, y)) return false;
+  const c = cells[idx(x, y)];
+  return !c || c.t === 'door' || c.t === 'gate';
+}
+// A door lines up with the wall it sits in. With walls on both left and right it runs
+// horizontally, with walls above and below it runs vertically. Otherwise Rotate decides.
+function doorVert(x, y, r) {
+  const solid = (a, b) => { if (!inb(a, b)) return false; const c = cells[idx(a, b)]; return !!c && c.t !== 'door' && c.t !== 'gate'; };
+  const lr = solid(x - 1, y) && solid(x + 1, y), ud = solid(x, y - 1) && solid(x, y + 1);
+  if (lr && !ud) return false;
+  if (ud && !lr) return true;
+  return (r || 0) % 2 === 1;
+}
+function adj(x, y, pred) {
+  for (const [dx, dy] of DIRS) {
+    const nx = x + dx, ny = y + dy;
+    if (inb(nx, ny) && pred(cells[idx(nx, ny)])) return true;
+  }
+  return false;
+}
+function findPath(sx, sy, goal) {
+  const start = idx(sx, sy);
+  const prev = new Int16Array(COLS * ROWS).fill(-2);
+  prev[start] = -1;
+  const q = [start];
+  let h = 0;
+  while (h < q.length) {
+    const cur = q[h++], cx = cur % COLS, cy = (cur / COLS) | 0;
+    if (goal(cx, cy)) {
+      const path = [];
+      let n = cur;
+      while (prev[n] !== -1) { path.push([n % COLS, (n / COLS) | 0]); n = prev[n]; }
+      return path.reverse();
+    }
+    for (const [dx, dy] of DIRS) {
+      const nx = cx + dx, ny = cy + dy;
+      if (!inb(nx, ny)) continue;
+      const ni = idx(nx, ny);
+      if (prev[ni] !== -2 || !walkable(nx, ny)) continue;
+      prev[ni] = cur;
+      q.push(ni);
+    }
+  }
+  return null;
+}
+function goalFn(g) {
+  if (g.k === 'fx') return (x, y) => adj(x, y, c => c === g.fx);
+  if (g.k === 'counter') return (x, y) => {
+    for (const [dx, dy] of DIRS) {
+      const nx = x + dx, ny = y + dy;
+      if (!inb(nx, ny)) continue;
+      const c = cells[idx(nx, ny)];
+      if (c && c.t === 'counter' && !(x === c.px && y === c.py)) return true;
+    }
+    return false;
+  };
+  return (x, y) => (x === 0 || x === COLS - 1) && y === 17;
+}
+
+/* ================= player character ================= */
+const keys = new Set();
+const PLAYER_SPEED = 4.6, PLAYER_R = .26, REACH = 1.2;
+const MOVE_KEYS = ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift'];
+window.addEventListener('keydown', e => {
+  if (e.target && e.target.tagName === 'INPUT') return;
+  const k = e.key.toLowerCase();
+  if (MOVE_KEYS.includes(k)) { keys.add(k); if (k.startsWith('arrow')) e.preventDefault(); }
+});
+window.addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
+window.addEventListener('blur', () => keys.clear());
+function playerBlocked(x, y) {
+  const r = PLAYER_R;
+  for (const [ox, oy] of [[-r, -r], [r, -r], [-r, r], [r, r]]) if (!walkable(Math.floor(x + ox), Math.floor(y + oy))) return true;
+  return false;
+}
+function playerMove(p, mx, my) {
+  const nx = p.x + mx, ny = p.y + my;
+  if (nx > .3 && nx < COLS - .3 && ny > .3 && ny < ROWS - .3 && !playerBlocked(nx, ny)) { p.x = nx; p.y = ny; }
+}
+function stepPlayer(dt) {
+  const p = W.player;
+  let dx = (keys.has('d') || keys.has('arrowright') ? 1 : 0) - (keys.has('a') || keys.has('arrowleft') ? 1 : 0);
+  let dy = (keys.has('s') || keys.has('arrowdown') ? 1 : 0) - (keys.has('w') || keys.has('arrowup') ? 1 : 0);
+  p.moving = !!(dx || dy);
+  if (!p.moving) return;
+  const len = Math.hypot(dx, dy); dx /= len; dy /= len;
+  const dist = PLAYER_SPEED * (keys.has('shift') ? 1.5 : 1) * dt;
+  const steps = Math.max(1, Math.ceil(dist / .12));
+  for (let i = 0; i < steps; i++) { playerMove(p, dx * dist / steps, 0); playerMove(p, 0, dy * dist / steps); }
+  if (dx) p.face = dx > 0 ? 1 : -1;
+  p.walk += dt * 11;
+}
+function playerOverlaps(tx, ty) {
+  return W.players.some(p => p.active && Math.hypot(Math.max(tx - p.x, 0, p.x - (tx + 1)), Math.max(ty - p.y, 0, p.y - (ty + 1))) < PLAYER_R + .05);
+}
+function nearFixture(f, reach) {
+  const p = W.player;
+  if (!p || !f) return false;
+  for (const [tx, ty] of f.tiles) {
+    const dx = Math.max(tx - p.x, 0, p.x - (tx + 1)), dy = Math.max(ty - p.y, 0, p.y - (ty + 1));
+    if (Math.hypot(dx, dy) <= (reach || REACH)) return true;
+  }
+  return false;
+}
+function nearBoard() {
+  const b = W.board, p = W.player;
+  if (!b || !p) return false;
+  const vx = p.x - (b.x + .5), vy = p.y - (b.y + .5);
+  return vx * BDIR[b.d][0] + vy * BDIR[b.d][1] > .4 && Math.hypot(vx, vy) <= 1.9;
+}
+function atRegister(f) {
+  const p = W.player;
+  return !!p && f.px !== undefined && Math.floor(p.x) === f.px && Math.floor(p.y) === f.py;
+}
+const canRestock = f => !!f && (f.auto || nearFixture(f, 1.3));
+function interactTarget() {
+  const p = W.player;
+  if (!p) return null;
+  for (const f of counters()) {
+    if (f.cashier || !f._cur || !atRegister(f)) continue;
+    const c = f._cur, k = c.scan.indexOf(false);
+    return { k: 'reg', f, label: k >= 0 ? 'Space: scan ' + P[c.basket[k].key].n : 'Space: charge ' + money(c.basket.reduce((s, l) => s + l.q * l.price, 0)) };
+  }
+  let gc = null, gd = 1.5;
+  for (const c of W.customers) {
+    if (c.state !== 'gripe' || c.dead) continue;
+    const d = Math.hypot(c.x - p.x, c.y - p.y);
+    if (d < gd) { gd = d; gc = c; }
+  }
+  if (gc) return { k: 'gripe', c: gc, label: 'Space: hear complaint about ' + P[gc.gripeKey].n };
+  if (nearBoard()) return { k: 'board', label: W.bills.length ? 'Space: check bills (' + money(billsTotal()) + ')' : 'Space: check bills' };
+  let best = null, bd = 1e9;
+  for (const f of fixtures()) {
+    if (!f.product || f.stock >= capOf(f)) continue;
+    let d = 1e9;
+    for (const [tx, ty] of f.tiles) d = Math.min(d, Math.hypot(Math.max(tx - p.x, 0, p.x - (tx + 1)), Math.max(ty - p.y, 0, p.y - (ty + 1))));
+    if (d <= 1.3 && d < bd) { bd = d; best = f; }
+  }
+  if (best) return { k: 'fx', f: best, label: 'Space: restock ' + P[best.product].n + ' (' + money((capOf(best) - best.stock) * P[best.product].cost) + ')' };
+  return null;
+}
+function interact() {
+  const t = interactTarget();
+  if (!t) return false;
+  if (t.k === 'reg') { const c = t.f._cur, k = c.scan.indexOf(false); if (k >= 0) scanItem(t.f, k); else chargeLane(t.f); }
+  else if (t.k === 'gripe') hearGripe(t.c);
+  else if (t.k === 'board') openBoard();
+  else if (t.k === 'fx') addStock(t.f, 999);
+  return true;
+}
+
+/* ================= customers ================= */
+const all = () => { const set = new Set(); for (const c of cells) if (c) set.add(c); return [...set]; };
+const fixtures = () => all().filter(c => FIX[c.t]);
+const counters = () => all().filter(c => c.t === 'counter');
+const capOf = f => f.t === 'bin' ? 30 * f.tiles.length : FIX[f.t].cap;
+const saveNote = $('#saveNote');
+const ALARM_COST = 450;
+const LOAN_STEP = 5000, LOAN_MAX = 40000, LOAN_RATE = .02;
+const GUARD_WAGE = 90, GUARD_SPEED = 7.5, GUARD_POST = { x: 15.5, y: 16.5 };
+const exists = f => !!f && cells[idx(f.tiles[0][0], f.tiles[0][1])] === f;
+const accept = fx => {
+  const m = P[fx.product].mkt;
+  return clamp((1.75 * m - fx.price) / (0.8 * m), 0, 1);
+};
+
+function say(c, t, col, life) { if (c && !c.dead) c.say = { t, col: col || '#2a2d36', life: life || 2.4 }; }
+function spawnCustomer() {
+  const left = Math.random() < .5;
+  const c = {
+    id: ++custId, scan: [], x: (left ? 0 : COLS - 1) + .5, y: 17.5, jx: rnd(-.14, .14), jy: rnd(-.14, .14),
+    shirt: SHIRTS[(Math.random() * SHIRTS.length) | 0], skin: SKINS[(Math.random() * SKINS.length) | 0], hair: HAIR[(Math.random() * HAIR.length) | 0],
+    state: 'walk', goal: null, path: null, ver: -1, list: [], i: 0, basket: [], wait: 0, patience: rnd(28, 45),
+    walk: Math.random() * 6, face: 1, mood: '', counter: null, dead: false, t: 0
+  };
+  const cands = fixtures().filter(f => f.product && f.stock > 0);
+  if (!cands.length) {
+    W.rep = clamp(W.rep - .4, 0, 100);
+    W.st.walk++;
+    c.mood = 'bad';
+    say(c, 'Empty shelves!', '#b3261e');
+    c.goal = { k: 'exit' };
+    W.customers.push(c);
+    route(c);
+    return;
+  }
+  for (let i = cands.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [cands[i], cands[j]] = [cands[j], cands[i]]; }
+  const want = 1 + ((Math.random() * 4) | 0);
+  let pricey = false, gripe = null, ga = 2;
+  for (const f of cands) {
+    if (c.list.length >= want) break;
+    const a = accept(f);
+    if (Math.random() < a * P[f.product].pop) c.list.push(f);
+    else if (a < .6) { pricey = true; if (a < ga) { ga = a; gripe = f; } }
+  }
+  if (!c.list.length) {
+    W.st.walk++;
+    if (pricey && gripe && Math.random() < .85) {
+      // comes inside, finds the overpriced item and waits to complain to the owner
+      c.griping = true; c.gripeFx = gripe; c.gripeKey = gripe.product; c.gripePrice = gripe.price;
+      c.goal = { k: 'fx', fx: gripe };
+      W.customers.push(c);
+      route(c);
+      return;
+    }
+    if (pricey) W.rep = clamp(W.rep - .3, 0, 100);
+    c.mood = 'bad';
+    say(c, pricey ? 'Too pricey!' : 'Nothing I want', '#b3261e');
+    c.goal = { k: 'exit' };
+    W.customers.push(c);
+    route(c);
+    return;
+  }
+  c.thief = Math.random() < .07;
+  W.customers.push(c);
+  nextTarget(c);
+}
+
+function route(c) {
+  c.path = findPath(Math.floor(c.x), Math.floor(c.y), goalFn(c.goal));
+  c.ver = W.ver;
+  if (!c.path) {
+    if (c.goal.k === 'exit') { if (!c.thief) returnBasket(c); c.dead = true; }
+    else bail(c, .3);
+  } else if (!c.path.length) {
+    arrive(c);
+  }
+}
+function returnBasket(c) {
+  // Put unpaid items back on the shelf instead of letting them vanish.
+  for (const b of c.basket) {
+    const f = b.fx;
+    if (f && exists(f) && f.product === b.key) {
+      const put = Math.min(capOf(f) - f.stock, b.q);
+      f.stock += put;
+      if (b.q > put) W.cash += (b.q - put) * b.cost;
+    } else W.cash += b.q * b.cost;
+  }
+  c.basket = [];
+}
+function bail(c, penalty) {
+  if (c.counter) { const q = c.counter._q; if (q) c.counter._q = q.filter(o => o !== c); if (c.counter._cur === c) c.counter._cur = null; c.counter = null; }
+  c.mood = 'bad';
+  say(c, penalty >= 1 ? 'Too slow!' : penalty >= .8 ? 'No register?!' : penalty > 0 ? 'Sold out!' : 'Hey!', '#b3261e');
+  returnBasket(c);
+  W.rep = clamp(W.rep - penalty, 0, 100);
+  W.st.walk++;
+  c.state = 'walk';
+  c.goal = { k: 'exit' };
+  route(c);
+}
+function nextTarget(c) {
+  while (c.i < c.list.length) {
+    const f = c.list[c.i];
+    if (exists(f)) break;
+    c.i++;
+  }
+  c.state = 'walk';
+  if (c.i < c.list.length) {
+    c.goal = { k: 'fx', fx: c.list[c.i] };
+    route(c);
+    return;
+  }
+  if (c.thief && c.basket.length) { c.goal = { k: 'exit' }; route(c); return; }
+  if (!c.basket.length) { bail(c, .3); return; }
+  if (!counters().length) { bail(c, .8); return; }
+  c.goal = { k: 'counter' };
+  route(c);
+}
+function startGripe(c) {
+  c.state = 'gripe'; c.wait = 0; c.mood = 'bad'; c.path = null;
+  if (c.gripeFx && exists(c.gripeFx)) c.gripePrice = c.gripeFx.price;
+  W.st.gripes[c.gripeKey] = (W.st.gripes[c.gripeKey] || 0) + 1;
+}
+function endGripe(c, heard) {
+  c.griping = false; c.state = 'walk'; c.goal = { k: 'exit' };
+  if (heard) {
+    c.mood = '';
+    W.rep = clamp(W.rep + .3, 0, 100); W.st.heard++;
+    say(c, 'Thanks for listening!', '#1b7f4b', 2.2);
+  } else {
+    c.mood = 'bad';
+    W.rep = clamp(W.rep - .3, 0, 100);
+    say(c, 'Forget it!', '#b3261e', 2);
+  }
+  route(c);
+}
+function hearGripe(c) {
+  if (NET.mode === 'guest') { netCmd('gripe', c.id); return; }
+  const pr = P[c.gripeKey];
+  const diff = c.gripePrice - pr.mkt;
+  toast(pr.n + ' is too pricey: you charge ' + money(c.gripePrice) + ', market is about ' + money(pr.mkt) + (diff > 0 ? ' (' + money(diff) + ' over).' : '.'));
+  W.floats.push({ x: c.x, y: c.y - .6, t: 'Heard them out', col: '#9fd3ff', age: 0 });
+  endGripe(c, true);
+  refreshFeedback(true);
+  saveSoon();
+}
+function arrive(c) {
+  c.path = null;
+  if (c.goal.k === 'fx') {
+    if (c.griping) { startGripe(c); return; }
+    c.state = 'browse'; c.t = rnd(.6, 1.3);
+    if (Math.random() < .55) say(c, ['Ooh!', 'Hmm...', 'Nice!', 'Fresh!', 'Yum!'][(Math.random() * 5) | 0], '#2a2d36', 1.6);
+  }
+  else if (c.goal.k === 'counter') joinQueue(c);
+  else {
+    if (c.thief && c.basket.length) {
+      const lost = c.basket.reduce((sum, b) => sum + b.q * b.cost, 0);
+      W.st.stolen += lost;
+      c.basket = [];
+      if (c.alerted) toast('A shoplifter got away with ' + money(lost) + ' of stock.');
+      else if (!W.alarm && !W.thiefHinted) { W.thiefHinted = true; toast('Stock is going missing. A security alarm would let you catch shoplifters.'); }
+    }
+    c.dead = true;
+  }
+}
+function raiseAlarm(c) {
+  say(c, 'Run!', '#b3261e', 3);
+  c.alerted = true; c.flee = true; c.state = 'walk'; c.goal = { k: 'exit' };
+  W.alarmT = 4;
+  toast('ALARM! A shoplifter is running. Chase them down (WASD, hold Shift to run) or hire a guard at the grey circle outside.');
+  sirenSound();
+  route(c);
+}
+function catchThief(c, byGuard) {
+  let back = 0, val = 0;
+  for (const b of c.basket) {
+    val += b.q * b.cost;
+    const f = b.fx;
+    if (f && exists(f) && f.product === b.key) {
+      const put = Math.min(capOf(f) - f.stock, b.q);
+      f.stock += put;
+      if (b.q > put) W.cash += (b.q - put) * b.cost;
+    } else W.cash += b.q * b.cost;
+    back += b.q;
+  }
+  W.st.caught++;
+  if (byGuard) W.st.savedGuard = (W.st.savedGuard || 0) + val; else W.st.savedSelf = (W.st.savedSelf || 0) + val;
+  W.rep = clamp(W.rep + .5, 0, 100);
+  W.floats.push({ x: c.x, y: c.y - .6, t: (byGuard ? 'Guard got them! ' : 'Caught! ') + back + ' items back', col: '#ffb340', age: 0 });
+  c.basket = []; c.dead = true;
+  caughtSound();
+  saveSoon();
+}
+function hireCashier(f) {
+  if (NET.mode === 'guest') { netCmd('hirecash', f.tiles[0][0], f.tiles[0][1]); return; }
+  f.cashier = true;
+  if (f._cur) f._timer = .7 + .22 * f._cur.basket.length;
+  W.floats.push({ x: f.px + .5, y: f.py - .3, t: 'Cashier hired', col: '#9fd3ff', age: 0 });
+  toast('Cashier hired (' + money(WAGE) + '/day). He will run this register.');
+  hireSound();
+  saveSoon();
+  renderLanes(true);
+  renderInspector();
+}
+function hireGuard() {
+  if (NET.mode === 'guest') { netCmd('hireguard'); return; }
+  if (!W.alarm) return;
+  if (W.guardHired) { toast('Your guard is on duty. Untick the box in Security to let him go.'); return; }
+  W.guardHired = true;
+  W.floats.push({ x: GUARD_POST.x, y: GUARD_POST.y - .8, t: 'Guard hired', col: '#9fd3ff', age: 0 });
+  toast('Guard hired (' + money(GUARD_WAGE) + '/day). He will chase down shoplifters automatically.');
+  hireSound();
+  refreshAlarmUi();
+  saveSoon();
+}
+function guardMove(g, dt) {
+  let d = GUARD_SPEED * dt;
+  while (d > 0 && g.path && g.path.length) {
+    const [tx, ty] = g.path[0];
+    const px = tx + .5, py = ty + .5, dx = px - g.x, dy = py - g.y, dist = Math.hypot(dx, dy);
+    if (dist <= d) { g.x = px; g.y = py; g.path.shift(); d -= dist; }
+    else { g.x += dx / dist * d; g.y += dy / dist * d; d = 0; if (Math.abs(dx) > .01) g.face = dx > 0 ? 1 : -1; }
+  }
+  g.walk += dt * 14;
+}
+function stepGuard(dt) {
+  if (!W.guardHired || !W.alarm) { W.guard = null; return; }
+  if (!W.guard) W.guard = { x: GUARD_POST.x, y: GUARD_POST.y, target: null, state: 'post', path: null, re: 0, face: 1, walk: 0 };
+  const g = W.guard;
+  if (g.state === 'post') {
+    const t = W.customers.find(c => c.thief && c.alerted && !c.dead && c.basket.length);
+    if (!t) return;
+    g.target = t; g.state = 'chase'; g.path = null; g.re = 0;
+    W.floats.push({ x: g.x, y: g.y - .8, t: 'Guard on it!', col: '#9fd3ff', age: 0 });
+  }
+  if (g.state === 'chase') {
+    const t = g.target;
+    if (!t || t.dead || !t.basket.length) { g.state = 'return'; g.path = null; return; }
+    if (Math.hypot(t.x - g.x, t.y - g.y) < .75) { catchThief(t, true); g.state = 'return'; g.path = null; return; }
+    g.re -= dt;
+    if (g.re <= 0 || !g.path) {
+      g.re = .2;
+      const tx = Math.floor(t.x), ty = Math.floor(t.y);
+      g.path = findPath(Math.floor(g.x), Math.floor(g.y), (x, y) => x === tx && y === ty);
+      if (!g.path || !g.path.length) g.path = [[tx, ty]];
+    }
+    guardMove(g, dt);
+  } else if (g.state === 'return') {
+    if (!g.path) {
+      const px = Math.floor(GUARD_POST.x), py = Math.floor(GUARD_POST.y);
+      g.path = findPath(Math.floor(g.x), Math.floor(g.y), (x, y) => x === px && y === py) || [];
+      g.path.push([px, py]);
+    }
+    guardMove(g, dt);
+    if (!g.path.length) {
+      const dx = GUARD_POST.x - g.x, dy = GUARD_POST.y - g.y, dist = Math.hypot(dx, dy), step = GUARD_SPEED * dt;
+      if (dist <= step) { g.x = GUARD_POST.x; g.y = GUARD_POST.y; g.state = 'post'; g.path = null; g.target = null; }
+      else { g.x += dx / dist * step; g.y += dy / dist * step; }
+    }
+  }
+}
+function joinQueue(c) {
+  let best = null, bl = 1e9;
+  for (const [dx, dy] of DIRS) {
+    const nx = Math.floor(c.x) + dx, ny = Math.floor(c.y) + dy;
+    if (!inb(nx, ny)) continue;
+    const f = cells[idx(nx, ny)];
+    if (f && f.t === 'counter' && !(Math.floor(c.x) === f.px && Math.floor(c.y) === f.py)) {
+      const l = (f._q ? f._q.length : 0) + (f._cur ? 1 : 0);
+      if (l < bl) { bl = l; best = f; }
+    }
+  }
+  if (!best) { nextTarget(c); return; }
+  if (!best._q) best._q = [];
+  best._q.push(c);
+  c.counter = best;
+  c.state = 'queue';
+  c.wait = 0;
+}
+function finishBrowse(c) {
+  const f = c.list[c.i];
+  if (f && exists(f) && f.product && f.stock > 0) {
+    const pr = P[f.product];
+    let q = 1 + (Math.random() < .5 ? 1 : 0) + (Math.random() < .2 ? 1 : 0);
+    if (f.price < pr.mkt * .8) q += 1;
+    q = Math.min(q, f.stock);
+    f.stock -= q;
+    c.basket.push({ key: f.product, q, price: f.price, cost: pr.cost, fx: f });
+    if (f.auto && f.stock <= capOf(f) * .2) autoReorder(f);
+  }
+  c.i++;
+  nextTarget(c);
+}
+function autoReorder(f) {
+  const pr = P[f.product], need = capOf(f) - f.stock;
+  const cost = need * pr.cost + DELIVERY;
+  // Auto-restock is paid for after closing, so cash never drops while customers are in the shop.
+  if (W.cash - (W.pending || 0) < cost) return;
+  W.pending = r2((W.pending || 0) + cost);
+  f.stock += need;
+  tryMerge(f);
+  W.floats.push({ x: f.x + .5, y: f.y, t: 'Restocked', col: '#9fb4cc', age: 0 });
+}
+function stepCustomer(c, dt) {
+  if (c.state === 'browse') { c.t -= dt; if (c.t <= 0) finishBrowse(c); return; }
+  if (c.state === 'gripe') { c.wait += dt; if (c.wait > 14) endGripe(c, false); return; }
+  if (c.state === 'queue' || c.state === 'atreg') {
+    c.wait += dt;
+    if (c.wait > c.patience) bail(c, 1);
+    return;
+  }
+  if (c.ver !== W.ver) {
+    if (c.goal.k === 'fx' && !exists(c.goal.fx)) { c.i++; nextTarget(c); }
+    else route(c);
+  }
+  let d = WALK * dt * (c.flee ? 1.35 : 1);
+  while (d > 0 && c.path && c.path.length) {
+    const [tx, ty] = c.path[0];
+    const px = tx + .5, py = ty + .5, dx = px - c.x, dy = py - c.y, dist = Math.hypot(dx, dy);
+    if (dist <= d) { c.x = px; c.y = py; c.path.shift(); d -= dist; }
+    else { c.x += dx / dist * d; c.y += dy / dist * d; d = 0; if (Math.abs(dx) > .01) c.face = dx > 0 ? 1 : -1; }
+  }
+  c.walk += dt * 9;
+  // the alarm only goes off once a thief with unpaid items passes through the door
+  if (c.thief && W.alarm && !c.alerted && c.basket.length && c.y >= SHELL.y1 + 1) { raiseAlarm(c); return; }
+  if (c.path && !c.path.length) arrive(c);
+}
+function completeSale(f) {
+  const c = f._cur;
+  if (!c) return;
+  f._cur = null;
+  let total = 0, cogs = 0;
+  for (const b of c.basket) {
+    total += b.q * b.price; cogs += b.q * b.cost;
+    W.st.per[b.key] = (W.st.per[b.key] || 0) + b.q;
+  }
+  W.cash += total; W.st.rev += total; W.st.cogs += cogs; W.st.cust++;
+  W.rep = clamp(W.rep + .4, 0, 100);
+  W.floats.push({ x: f.x + .5, y: f.y, t: '+' + money(total), col: '#4fd98c', age: 0 });
+  c.basket = []; c.counter = null; c.state = 'walk'; c.goal = { k: 'exit' };
+  say(c, 'Thanks!', '#1b7f4b', 1.8);
+  coinSound();
+  route(c);
+}
+function stepCounter(f, dt) {
+  if (!f._q) f._q = [];
+  if (f._cur) {
+    if (f.cashier) { f._timer -= dt; if (f._timer <= 0) completeSale(f); }
+  } else if (f._q.length) {
+    const c = f._q.shift();
+    f._cur = c; c.state = 'atreg'; c.scan = c.basket.map(() => false);
+    if (f.cashier) f._timer = .7 + .22 * c.basket.length;
+  }
+}
+
+/* ================= building ================= */
+let lastToast = 0;
+const toastEl = $('#toast');
+let toastT;
+function toast(msg) {
+  const rem = NET.mode === 'host' && NET.ready;
+  if (rem && actor !== NET.me) { netSend({ t: 'toast', m: msg }); return; }
+  if (rem && simToast) netSend({ t: 'toast', m: msg });
+  const now = performance.now();
+  if (now - lastToast < 500 && toastEl.textContent === msg) return;
+  lastToast = now;
+  toastEl.textContent = msg;
+  toastEl.classList.add('show');
+  clearTimeout(toastT);
+  toastT = setTimeout(() => toastEl.classList.remove('show'), 2200);
+}
+function place(x, y, tool, first) {
+  if (NET.mode === 'guest') { netCmd('place', x, y, tool, first, rot); return true; }
+  const sh = shapeFor(tool, rot);
+  const tiles = sh.tiles.map(p => [p[0] + x, p[1] + y]);
+  for (const [tx, ty] of tiles) {
+    if (!buildable(tx, ty)) { if (first) toast('You can only build inside the store.'); return false; }
+    if (cells[idx(tx, ty)]) { if (first) toast('Not enough free floor there.'); return false; }
+    if (playerOverlaps(tx, ty)) { if (first) toast("You're standing there. Step aside first."); return false; }
+  }
+  const cost = COST[tool];
+  if (W.cash < cost) { toast('Not enough cash for that.'); return false; }
+  W.cash -= cost;
+  const o = { t: tool, x, y, r: rot, tiles, w: sh.w, h: sh.h };
+  if (sh.pocket) { o.px = sh.pocket[0] + x; o.py = sh.pocket[1] + y; }
+  if (FIX[tool] && FIX[tool].cap) Object.assign(o, { product: null, stock: 0, price: 0, auto: false });
+  if (tool === 'counter') o.cashier = false;
+  for (const [tx, ty] of tiles) cells[idx(tx, ty)] = o;
+  W.ver++;
+  if (FIX[tool] && FIX[tool].cap) {
+    if (mine()) { W.sel = o; renderInspector(); }
+    else netSend({ t: 'sel', x: o.tiles[0][0], y: o.tiles[0][1] });
+  }
+  saveSoon();
+  return true;
+}
+function tryMerge(f) {
+  if (!f || f.t !== 'bin' || !f.product || f.stock <= 0 || f.tiles.length > 1 || !exists(f)) return;
+  const [tx, ty] = f.tiles[0];
+  for (const [dx, dy] of DIRS) {
+    const nx = tx + dx, ny = ty + dy;
+    if (!inb(nx, ny)) continue;
+    const o = cells[idx(nx, ny)];
+    if (o && o !== f && o.t === 'bin' && o.tiles.length === 1 && o.product === f.product && o.stock > 0) {
+      f.tiles = f.tiles.concat(o.tiles);
+      const xs = f.tiles.map(p => p[0]), ys = f.tiles.map(p => p[1]);
+      f.x = Math.min(...xs); f.y = Math.min(...ys);
+      f.w = Math.max(...xs) - f.x + 1; f.h = Math.max(...ys) - f.y + 1;
+      f.stock += o.stock;
+      f.auto = f.auto || o.auto;
+      for (const [ox, oy] of o.tiles) cells[idx(ox, oy)] = f;
+      for (const cu of W.customers) {
+        cu.list = cu.list.map(g => g === o ? f : g);
+        if (cu.goal && cu.goal.fx === o) cu.goal.fx = f;
+      }
+      if (W.sel === o) W.sel = f;
+      W.floats.push({ x: f.x + f.w / 2, y: f.y, t: 'Bins merged', col: '#ffb340', age: 0 });
+      renderInspector();
+      saveSoon();
+      return;
+    }
+  }
+}
+function demolish(x, y, first) {
+  if (NET.mode === 'guest') { netCmd('erase', x, y, first); return; }
+  if (!inb(x, y)) return;
+  if (boardAt(x, y)) {
+    if (!first) return;
+    if (W.open) { toast('Close the store before taking the whiteboard down.'); return; }
+    removeBoard();
+    return;
+  }
+  const c = cells[idx(x, y)];
+  if (!c) return;
+  if (c.perm || !buildable(x, y)) { if (first) toast("That's a load-bearing wall."); return; }
+  let refund = (COST[c.t] || 0) * .5 * (c.t === 'bin' ? c.tiles.length : 1);
+  if (c.product) refund += c.stock * P[c.product].cost;
+  W.cash += refund;
+  for (const [tx, ty] of c.tiles) cells[idx(tx, ty)] = null;
+  if (c.t === 'counter') {
+    for (const cu of W.customers) if (cu.counter === c) { cu.counter = null; bail(cu, 0); }
+  }
+  if (W.sel === c) { W.sel = null; renderInspector(); }
+  W.ver++;
+  saveSoon();
+  W.floats.push({ x: c.x + .5, y: c.y, t: '+' + money(refund), col: '#ffb340', age: 0 });
+}
+
+/* ================= whiteboard ================= */
+const boardAt = (x, y) => !!W.board && W.board.x === x && W.board.y === y;
+// Room-facing sides of a wall tile that have free floor in front of them (the front shop window is excluded).
+function boardFaces(x, y) {
+  const c = inb(x, y) ? cells[idx(x, y)] : null;
+  if (!c || c.t !== 'wall' || y === SHELL.y1) return [];
+  const out = [];
+  BDIR.forEach(([dx, dy], i) => {
+    const nx = x + dx, ny = y + dy;
+    if (buildable(nx, ny) && !cells[idx(nx, ny)]) out.push(i);
+  });
+  return out;
+}
+// Which side the board hangs on: the only open side, or (free-standing wall) the side the pointer is on; R flips it.
+function pickFace(x, y, wx, wy) {
+  const faces = boardFaces(x, y);
+  if (!faces.length) return -1;
+  if (faces.length === 1) return faces[0];
+  const ox = (wx === undefined ? 0 : wx - (x + .5) * TS), oy = (wy === undefined ? 0 : wy - (y + .5) * TS);
+  let best = 0, bs = -1e9;
+  faces.forEach((f, k) => { const sc = BDIR[f][0] * ox + BDIR[f][1] * oy; if (sc > bs) { bs = sc; best = k; } });
+  return faces[(best + rot) % faces.length];
+}
+function placeBoard(x, y, first, wx, wy) {
+  if (!first) return false;
+  if (NET.mode === 'guest') { netCmd('board', x, y, first, wx, wy, rot); return true; }
+  const c = inb(x, y) ? cells[idx(x, y)] : null;
+  if (!c || c.t !== 'wall') { toast('The whiteboard mounts on a wall. Click a wall.'); return false; }
+  const d = pickFace(x, y, wx, wy);
+  if (d < 0) { toast(y === SHELL.y1 ? 'The front wall is the shop window. Pick another wall.' : 'That wall has no free floor in front of it.'); return false; }
+  if (W.board) {
+    if (W.board.x === x && W.board.y === y && W.board.d === d) { toast('Your whiteboard is already there.'); return false; }
+    W.board = { x, y, d };
+    toast('Whiteboard moved.');
+  } else {
+    if (W.cash < BOARD_COST) { toast('Not enough cash for that.'); return false; }
+    W.cash -= BOARD_COST;
+    W.board = { x, y, d };
+    toast('Whiteboard mounted. Click it to pay your bills.');
+  }
+  W.floats.push({ x: x + .5, y, t: 'Mounted', col: '#9fd3ff', age: 0 });
+  if (mine()) setTool('select');
+  refreshBillsUi();
+  saveSoon();
+  return true;
+}
+function removeBoard() {
+  if (!W.board) return;
+  const { x, y } = W.board, refund = BOARD_COST * .5;
+  W.cash += refund; W.board = null;
+  W.floats.push({ x: x + .5, y, t: '+' + money(refund), col: '#ffb340', age: 0 });
+  toast('Whiteboard removed. You need one to open the store.');
+  closeBoard();
+  refreshBillsUi();
+  saveSoon();
+}
+
+/* ================= drawing ================= */
+const cv = $('#cv'), ctx = cv.getContext('2d');
+cv.width = CW * 2; cv.height = CH * 2;
+const ICON = ['#e84a8a', '#f3c13a', '#5ad1a8', '#6c7cf0', '#e0453f', '#f59a2e', '#4fb86b', '#eef3ff', '#d9393a', '#47b0e6', '#f7b6d2', '#e9a23b'];
+
+function dots(c, fx, x, y, w, h, cols, rows, r, square) {
+  const total = cols * rows;
+  const n = fx ? (fx.product ? Math.ceil(fx.stock / capOf(fx) * total) : 0) : Math.round(total * .75);
+  const col = fx && fx.product ? P[fx.product].c : null;
+  for (let k = 0; k < n; k++) {
+    const cx = x + (k % cols + .5) * w / cols, cy = y + (((k / cols) | 0) + .5) * h / rows;
+    c.fillStyle = col || ICON[(k * 5) % ICON.length];
+    if (square) { rr(c, cx - r, cy - r * 1.15, r * 2, r * 2.3, 1); c.fill(); } else circ(c, cx, cy, r);
+  }
+}
+function drawBubble(c, x, y, text, col, alpha) {
+  c.save();
+  c.globalAlpha = alpha;
+  c.font = "600 10px 'IBM Plex Sans', sans-serif"; c.textAlign = 'center'; c.textBaseline = 'middle';
+  const w = c.measureText(text).width + 12, h = 16, bx = clamp(x - w / 2, 2, CW - w - 2), by = y - h - 6;
+  c.fillStyle = '#f4f6fb'; rr(c, bx, by, w, h, 6); c.fill();
+  c.beginPath(); c.moveTo(x - 3, by + h - .5); c.lineTo(x + 3, by + h - .5); c.lineTo(x, by + h + 4); c.closePath(); c.fill();
+  c.fillStyle = col || '#2a2d36'; c.fillText(text, bx + w / 2, by + h / 2 + .5);
+  c.restore();
+}
+function drawThing(c, t, x, y, s, fx, fp) {
+  fp = fp || { tiles: [[0, 0]], w: 1, h: 1 };
+  const ax = fp.x || 0, ay = fp.y || 0;
+  const rel = fp.tiles.map(p => [p[0] - ax, p[1] - ay]);
+  const pk = fp.pocket ? fp.pocket : (fp.px !== undefined ? [fp.px - ax, fp.py - ay] : null);
+  const WW = fp.w * 32, HH = fp.h * 32, hz = fp.w >= fp.h;
+  c.save(); c.translate(x, y); c.scale(s / 32, s / 32);
+  switch (t) {
+    case 'wall': {
+      // Bricks are laid out in world coordinates so courses and joints line up
+      // across neighbouring wall tiles; edge shading only appears on exposed sides.
+      const placed = fp.t === 'wall' && typeof fp.x === 'number';
+      const gx = placed ? fp.x : 0, gy = placed ? fp.y : 0;
+      const isW = (i, j) => { if (!placed || !inb(i, j)) return false; const n = cells[idx(i, j)]; return !!n && n.t === 'wall'; };
+      const wU = isW(gx, gy - 1), wD = isW(gx, gy + 1), wL = isW(gx - 1, gy), wR = isW(gx + 1, gy);
+      const tones = ['#7b5141', '#835845', '#744b3c', '#8a5e49'];
+      c.fillStyle = '#55392c'; c.fillRect(0, 0, 32, 32);
+      for (let r = 0; r < 4; r++) {
+        const R = gy * 4 + r, off = (R % 2) ? 8 : 0;
+        for (let bx = off - 16; bx < 32; bx += 16) {
+          const x0 = Math.max(bx + 1, 0), x1 = Math.min(bx + 16, 32);
+          if (x1 <= x0) continue;
+          c.fillStyle = tones[(hash(gx * 32 + bx, R) * 4) | 0];
+          c.fillRect(x0, r * 8 + 1, x1 - x0, 7);
+        }
+      }
+      if (!wU) { c.fillStyle = '#95604a'; c.fillRect(0, 0, 32, 2); }
+      if (!wD) { c.fillStyle = '#5d3b2d'; c.fillRect(0, 30, 32, 2); }
+      if (!wL) { c.fillStyle = '#8f5b46'; c.fillRect(0, 0, 1, 32); }
+      if (!wR) { c.fillStyle = '#5d3b2d'; c.fillRect(31, 0, 1, 32); }
+      break;
+    }
+    case 'door':
+      if (fp.vert) {
+        c.fillStyle = '#8a5e34'; rr(c, 12, 1, 8, 30, 2); c.fill();
+        c.fillStyle = '#b98a52'; rr(c, 13.5, 3, 5, 26, 1.5); c.fill();
+        c.fillStyle = '#f0dba4'; circ(c, 16, 26, 1.8);
+      } else {
+        c.fillStyle = '#8a5e34'; rr(c, 1, 12, 30, 8, 2); c.fill();
+        c.fillStyle = '#b98a52'; rr(c, 3, 13.5, 26, 5, 1.5); c.fill();
+        c.fillStyle = '#f0dba4'; circ(c, 26, 16, 1.8);
+      }
+      break;
+    case 'shelf':
+      c.fillStyle = '#4a3524'; if (hz) rr(c, 2, 4, WW - 4, HH - 8, 3); else rr(c, 4, 2, WW - 8, HH - 4, 3); c.fill();
+      c.fillStyle = '#6f5238'; if (hz) rr(c, 4, 6, WW - 8, HH - 12, 2); else rr(c, 6, 4, WW - 12, HH - 8, 2); c.fill();
+      c.fillStyle = '#4a3524';
+      if (hz) { c.fillRect(4, HH / 2 - 1, WW - 8, 2); dots(c, fx, 6, 7, WW - 12, HH - 14, 12, 2, 1.9, true); }
+      else { c.fillRect(WW / 2 - 1, 4, 2, HH - 8); dots(c, fx, 7, 6, WW - 14, HH - 12, 2, 12, 1.9, true); }
+      break;
+    case 'fridge':
+      c.fillStyle = '#c9d3e3'; rr(c, 2, 2, 28, 28, 4); c.fill();
+      c.fillStyle = '#6f86a6'; rr(c, 5, 5, 22, 22, 3); c.fill();
+      dots(c, fx, 7, 7, 18, 18, 4, 3, 2.4, true);
+      c.fillStyle = '#ffffff1f'; c.beginPath(); c.moveTo(5, 5); c.lineTo(16, 5); c.lineTo(5, 18); c.closePath(); c.fill();
+      c.fillStyle = '#2c3a50'; c.fillRect(27, 10, 2, 12);
+      break;
+    case 'freezer':
+      c.fillStyle = '#7ec7dc'; if (hz) rr(c, 2, 4, WW - 4, HH - 8, 4); else rr(c, 4, 2, WW - 8, HH - 4, 4); c.fill();
+      c.fillStyle = '#d8f4fb'; if (hz) rr(c, 4, 6, WW - 8, HH - 12, 3); else rr(c, 6, 4, WW - 12, HH - 8, 3); c.fill();
+      c.fillStyle = '#9ed5e6';
+      if (hz) { c.fillRect(WW / 2 - .5, 6, 1, HH - 12); dots(c, fx, 6, 8, WW - 12, HH - 16, 8, 3, 2, true); c.fillStyle = '#ffffffaa'; c.fillRect(5, 7, 10, 1.5); }
+      else { c.fillRect(6, HH / 2 - .5, WW - 12, 1); dots(c, fx, 8, 6, WW - 16, HH - 12, 3, 8, 2, true); c.fillStyle = '#ffffffaa'; c.fillRect(7, 5, 10, 1.5); }
+      break;
+    case 'bin':
+      c.fillStyle = '#8d6a3b'; rr(c, 2, 2, WW - 4, HH - 4, 3); c.fill();
+      c.fillStyle = '#3d2c18'; rr(c, 5, 5, WW - 10, HH - 10, 2); c.fill();
+      dots(c, fx, 6, 6, WW - 12, HH - 12, 4 * fp.w, 4 * fp.h, 2.6, false);
+      break;
+    case 'rack':
+      c.fillStyle = '#3b455c'; rr(c, 5, 2, 22, 28, 3); c.fill();
+      c.fillStyle = '#2c3447'; c.fillRect(5, 11, 22, 1.5); c.fillRect(5, 20, 22, 1.5);
+      dots(c, fx, 7, 4, 18, 24, 3, 3, 2.6, true);
+      break;
+    case 'counter': {
+      const has = (i, j) => rel.some(p => p[0] === i && p[1] === j);
+      if (pk) {
+        const X = pk[0] * 32, Y = pk[1] * 32;
+        c.fillStyle = '#252b3a'; rr(c, X + 3, Y + 3, 26, 26, 6); c.fill();
+        if (fx && fx.cashier) {
+          c.fillStyle = '#4f8fe0'; circ(c, X + 16, Y + 17, 7);
+          c.fillStyle = '#e9ecf3'; rr(c, X + 11, Y + 18, 10, 7, 2); c.fill();
+          c.fillStyle = '#d9a273'; circ(c, X + 16, Y + 14, 4.3);
+          c.fillStyle = '#2b2118'; c.beginPath(); c.arc(X + 16, Y + 13.4, 4.5, Math.PI, 0); c.fill();
+        } else {
+          c.fillStyle = '#0006'; circ(c, X + 16, Y + 18, 12);
+          c.fillStyle = '#7d8696'; circ(c, X + 16, Y + 16, 12);
+          c.fillStyle = '#9aa3b4'; circ(c, X + 16, Y + 16, 9);
+          c.fillStyle = '#4d5566'; circ(c, X + 16, Y + 13, 3.2);
+          c.beginPath(); c.arc(X + 16, Y + 22, 6, Math.PI, 0); c.fill();
+        }
+      }
+      rel.forEach(([i, j], n) => {
+        const X = i * 32, Y = j * 32;
+        const l = has(i - 1, j) ? 0 : 1, r = has(i + 1, j) ? 0 : 1, tp = has(i, j - 1) ? 0 : 1, bt = has(i, j + 1) ? 0 : 1;
+        c.fillStyle = '#2a3042'; c.fillRect(X + l, Y + tp, 32 - l - r, 32 - tp - bt);
+        c.fillStyle = '#3c4660'; c.fillRect(X + l * 4, Y + tp * 4, 32 - l * 4 - r * 4, 32 - tp * 4 - bt * 4);
+        if (n === 1) {
+          c.fillStyle = '#aab6cc'; rr(c, X + 8, Y + 9, 16, 13, 2); c.fill();
+          c.fillStyle = '#4fd98c'; c.fillRect(X + 10, Y + 11, 12, 5);
+          c.fillStyle = '#6b7890'; c.fillRect(X + 10, Y + 18, 12, 2.5);
+        } else if (n === 2) {
+          c.fillStyle = '#1d2230'; rr(c, X + 6, Y + 8, 20, 16, 2); c.fill();
+          c.fillStyle = '#ffb340'; c.fillRect(X + 10, Y + 15, 12, 2);
+        } else if (n === 3) {
+          c.fillStyle = '#d9b98a'; rr(c, X + 9, Y + 9, 14, 14, 3); c.fill();
+          c.fillStyle = '#f1dfc0'; rr(c, X + 12, Y + 12, 8, 8, 2); c.fill();
+        } else {
+          c.fillStyle = '#6b7890'; rr(c, X + 11, Y + 11, 10, 10, 2); c.fill();
+          c.fillStyle = '#4fd98c'; c.fillRect(X + 13, Y + 13, 6, 3);
+        }
+      });
+      break;
+    }
+    case 'plant':
+      c.fillStyle = '#2f9e58'; circ(c, 16, 16, 10);
+      c.fillStyle = '#43bf72'; circ(c, 12, 12, 6); circ(c, 21, 13, 5.5);
+      c.fillStyle = '#278a4a'; circ(c, 14, 21, 5);
+      c.fillStyle = '#a8523a'; circ(c, 16, 17, 3);
+      break;
+  }
+  c.restore();
+}
+
+function hash(x, y) { let h = x * 374761393 + y * 668265263; h = (h ^ (h >> 13)) * 1274126177; return ((h ^ (h >> 16)) >>> 0) / 4294967295; }
+
+function drawBadge(c, x, y, col) {
+  c.fillStyle = '#000a'; circ(c, x, y, 6);
+  c.fillStyle = col; circ(c, x, y, 4.5);
+  c.fillStyle = '#10131a'; c.fillRect(x - .7, y - 2.6, 1.4, 3.2); c.fillRect(x - .7, y + 1.1, 1.4, 1.4);
+}
+
+function scrawl(c, x, y, len) {
+  c.beginPath(); c.moveTo(x, y);
+  for (let i = 0; i < len; i += 2) c.quadraticCurveTo(x + i + 1, y + (i % 4 ? -1 : 1), x + i + 2, y);
+  c.stroke();
+}
+// Draws the whiteboard flat against the wall tile at (x, y). d = direction of the room it faces.
+// The canvas is rotated so local +y always points into the room and the tray sits on the room-side edge.
+function drawBoard(c, x, y, d) {
+  c.save();
+  c.translate(x + 16, y + 16);
+  c.rotate(Math.atan2(-BDIR[d][0], BDIR[d][1]));
+  c.fillStyle = '#00000040'; rr(c, -13, 6, 28, 13, 3); c.fill();
+  c.fillStyle = '#8f99a8'; rr(c, -14, -5, 28, 19, 2); c.fill();
+  c.fillStyle = '#d5dbe4'; rr(c, -14, -5, 28, 18, 2); c.fill();
+  c.fillStyle = '#f7f9fc'; rr(c, -12, -3, 24, 14, 1); c.fill();
+  c.fillStyle = '#ffffffb0'; c.beginPath(); c.moveTo(-12, -3); c.lineTo(-3, -3); c.lineTo(-12, 5); c.closePath(); c.fill();
+  c.lineCap = 'round'; c.lineJoin = 'round';
+  c.lineWidth = 1.5; c.strokeStyle = '#1d3a8a';
+  c.beginPath(); c.moveTo(-9, 0); c.quadraticCurveTo(-7, -1.8, -5, 0); c.quadraticCurveTo(-3, 1.8, -1, 0); c.quadraticCurveTo(1, -1.8, 3, 0); c.stroke();
+  c.lineWidth = 1; c.strokeStyle = '#b3261e'; c.beginPath(); c.moveTo(-9, 2); c.lineTo(4, 2); c.stroke();
+  c.lineWidth = 1.1; c.strokeStyle = '#2a2d36';
+  scrawl(c, -9, 4.8, 8); scrawl(c, -9, 7.3, 10); scrawl(c, -9, 9.6, 6);
+  c.strokeStyle = '#1b6e3c';
+  scrawl(c, 5, 4.8, 4); scrawl(c, 5, 7.3, 4); scrawl(c, 5, 9.6, 4);
+  c.fillStyle = '#7d8798'; rr(c, -9, 13, 18, 3, 1.2); c.fill();
+  c.fillStyle = '#b3261e'; c.fillRect(-6, 13.6, 4, 1.6);
+  c.fillStyle = '#1d3a8a'; c.fillRect(-1, 13.6, 4, 1.6);
+  c.fillStyle = '#222'; c.fillRect(4, 13.6, 3, 1.6);
+  c.restore();
+}
+function drawBoardBadge(c, now) {
+  if (!W.board || !W.bills.length) return;
+  const late = overdueBills().length > 0;
+  const bx = W.board.x * TS + 26, by = W.board.y * TS + 6;
+  if (late) { c.strokeStyle = `rgba(255,74,107,${.5 + .5 * Math.sin(now / 200)})`; c.lineWidth = 2; c.beginPath(); c.arc(bx, by, 9, 0, 6.3); c.stroke(); }
+  c.fillStyle = '#000a'; circ(c, bx, by, 7);
+  c.fillStyle = late ? '#ff4a6b' : '#ffb340'; circ(c, bx, by, 5.5);
+  c.fillStyle = '#10131a'; c.font = "700 9px 'IBM Plex Mono', monospace"; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText(late ? '!' : '$', bx, by + .5); c.textBaseline = 'alphabetic';
+}
+
+let hover = null, tool = 'select', painting = false, lastPaint = -1, hoverW = null;
+
+function render(now) {
+  ctx.setTransform(2, 0, 0, 2, 0, 0);
+  ctx.clearRect(0, 0, CW, CH);
+  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+    const px = x * TS, py = y * TS;
+    if (buildable(x, y) || (x > 2 && x < 25 && y > 2 && y < 15)) {
+      ctx.fillStyle = (x + y) % 2 ? '#3a4155' : '#363d50';
+    } else if (y >= 18) ctx.fillStyle = '#2a2d35';
+    else if (y >= 16) ctx.fillStyle = '#555b69';
+    else { const h = hash(x, y); ctx.fillStyle = h > .5 ? '#233a2b' : '#21362a'; }
+    ctx.fillRect(px, py, TS, TS);
+    if (y >= 16 && y < 18) { ctx.fillStyle = '#00000030'; ctx.fillRect(px + TS - 1, py, 1, TS); ctx.fillRect(px, py + TS - 1, TS, 1); }
+    if (y < 16 && !isShell(x, y) && !(x > 2 && x < 25 && y > 2 && y < 15)) {
+      const h = hash(x + 9, y + 3);
+      if (h > .82) { ctx.fillStyle = '#2f5a3c'; ctx.fillRect(px + h * 20, py + h * 18, 3, 3); }
+    }
+  }
+  ctx.fillStyle = '#d9b84a';
+  for (let x = 0; x < COLS * TS; x += 56) ctx.fillRect(x + 6, 19 * TS - 1.5, 30, 3);
+
+  // grid while building
+  if (tool !== 'select') {
+    ctx.strokeStyle = '#ffffff12'; ctx.lineWidth = 1; ctx.beginPath();
+    for (let x = 3; x <= 25; x++) { ctx.moveTo(x * TS + .5, 3 * TS); ctx.lineTo(x * TS + .5, 15 * TS); }
+    for (let y = 3; y <= 15; y++) { ctx.moveTo(3 * TS, y * TS + .5); ctx.lineTo(25 * TS, y * TS + .5); }
+    ctx.stroke();
+  }
+
+  // cells
+  for (const c of all()) {
+    const px = c.x * TS, py = c.y * TS;
+    if (c.t === 'gate') {
+      ctx.fillStyle = '#3a4155'; ctx.fillRect(px, py, TS, TS);
+      ctx.fillStyle = '#9fd3ff33'; ctx.fillRect(px, py + 8, TS, 16);
+      ctx.fillStyle = W.open ? '#58ffae' : '#ff4a6b';
+      ctx.shadowColor = ctx.fillStyle; ctx.shadowBlur = 8;
+      ctx.fillRect(px + 2, py + 2, TS - 4, 3);
+      ctx.shadowBlur = 0;
+    } else if (c.t === 'door') {
+      drawThing(ctx, 'door', px, py, TS, null, { tiles: [[0, 0]], w: 1, h: 1, vert: doorVert(c.x, c.y, c.r) });
+    } else {
+      drawThing(ctx, c.t, px, py, TS, c, c);
+      if (FIX[c.t] && FIX[c.t].cap) {
+        const bx = c.tiles[0][0] * TS, by = c.tiles[0][1] * TS;
+        if (!c.product) drawBadge(ctx, bx + 26, by + 6, '#ffb340');
+        else if (c.stock === 0) drawBadge(ctx, bx + 26, by + 6, '#ff5d6f');
+      }
+      if (c.t === 'counter') {
+        const n = (c._q ? c._q.length : 0) + (c._cur ? 1 : 0);
+        if (n > 0) {
+          const bx = (c.tiles[0][0] + .5) * TS, by = c.tiles[0][1] * TS + 5;
+          ctx.fillStyle = c.cashier ? '#4f8fe0' : '#ffb340'; circ(ctx, bx, by, 8);
+          ctx.fillStyle = '#241600'; ctx.font = "700 11px 'IBM Plex Mono', monospace";
+          ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillText(String(n), bx, by + .5); ctx.textBaseline = 'alphabetic';
+        }
+      }
+    }
+  }
+  // wall-mounted whiteboard
+  if (W.board) { drawBoard(ctx, W.board.x * TS, W.board.y * TS, W.board.d); drawBoardBadge(ctx, now); }
+  // store name on facade
+  ctx.save();
+  ctx.font = "700 11px 'Chakra Petch', sans-serif";
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  if ('letterSpacing' in ctx) ctx.letterSpacing = '2px';
+  ctx.fillStyle = '#f5e3cb';
+  const label = (W.name || 'Corner Market').toUpperCase();
+  ctx.fillText(label, 8.5 * TS, SHELL.y1 * TS + 17, 9 * TS);
+  ctx.restore();
+  if (W.alarm) {
+    const on = W.alarmT > 0 && Math.floor(now / 160) % 2 === 0;
+    ctx.fillStyle = '#3a2a30'; rr(ctx, 12 * TS + 6, SHELL.y1 * TS + 6, 20, 20, 4); ctx.fill();
+    ctx.fillStyle = on ? '#ff4a6b' : '#8a2a3a';
+    if (on) { ctx.shadowColor = '#ff4a6b'; ctx.shadowBlur = 16; }
+    circ(ctx, 12 * TS + 16, SHELL.y1 * TS + 16, 6);
+    ctx.shadowBlur = 0;
+
+    // grey guard-post circle outside the door (disappears once a guard is hired)
+    if (!W.guardHired) {
+      const gx = GUARD_POST.x * TS, gy = GUARD_POST.y * TS;
+      const ready = W.customers.some(c => c.thief && c.alerted && !c.dead && c.basket.length);
+      const hov = hover && hover[0] === Math.floor(GUARD_POST.x) && hover[1] === Math.floor(GUARD_POST.y);
+      ctx.fillStyle = '#0006'; circ(ctx, gx, gy + 2, 14);
+      ctx.fillStyle = hov ? '#a2abbb' : '#7d8696'; circ(ctx, gx, gy, 13);
+      ctx.fillStyle = hov ? '#b8c0cf' : '#9aa3b4'; circ(ctx, gx, gy, 10);
+      ctx.fillStyle = '#4d5566';
+      ctx.beginPath(); ctx.moveTo(gx - 5, gy - 5); ctx.lineTo(gx + 5, gy - 5); ctx.lineTo(gx + 5, gy + 1);
+      ctx.quadraticCurveTo(gx + 5, gy + 6, gx, gy + 8); ctx.quadraticCurveTo(gx - 5, gy + 6, gx - 5, gy + 1); ctx.closePath(); ctx.fill();
+      if (ready) {
+        ctx.strokeStyle = `rgba(255,179,64,${.55 + .45 * Math.sin(now / 150)})`; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(gx, gy, 16, 0, 6.3); ctx.stroke();
+      }
+      if (ready || hov) {
+        ctx.save();
+        ctx.font = "600 11px 'IBM Plex Mono', monospace"; ctx.textAlign = 'center';
+        const lab = 'Hire guard ' + money(GUARD_WAGE) + '/day';
+        ctx.fillStyle = '#000'; ctx.fillText(lab, gx + 1, gy + 29);
+        ctx.fillStyle = '#ffb340'; ctx.fillText(lab, gx, gy + 28);
+        ctx.restore();
+      }
+    }
+  }
+
+  // selection / hover
+  if (W.sel && exists(W.sel)) {
+    const pulse = .6 + .4 * Math.sin(now / 250);
+    ctx.strokeStyle = `rgba(255,179,64,${pulse})`; ctx.lineWidth = 2;
+    for (const [tx, ty] of W.sel.tiles) ctx.strokeRect(tx * TS + 1, ty * TS + 1, TS - 2, TS - 2);
+  }
+  if (hover && inb(hover[0], hover[1])) {
+    const [hx, hy] = hover, px = hx * TS, py = hy * TS;
+    if (tool === 'select') {
+      const c = cells[idx(hx, hy)];
+      if (c && FIX[c.t]) { ctx.strokeStyle = '#ffffff66'; ctx.lineWidth = 1.5; for (const [tx, ty] of c.tiles) ctx.strokeRect(tx * TS + 1, ty * TS + 1, TS - 2, TS - 2); }
+      else if (boardAt(hx, hy)) {
+        ctx.strokeStyle = '#ffb340'; ctx.lineWidth = 2; ctx.strokeRect(px + 1, py + 1, TS - 2, TS - 2);
+        ctx.save();
+        ctx.font = "600 11px 'IBM Plex Mono', monospace"; ctx.textAlign = 'left';
+        const lab = 'Whiteboard: walk up and press Space', lw = ctx.measureText(lab).width, lx = clamp(px + 16 - lw / 2, 4, CW - lw - 4), ly = py - 8;
+        ctx.fillStyle = '#000'; ctx.fillText(lab, lx + 1, ly + 1);
+        ctx.fillStyle = '#ffb340'; ctx.fillText(lab, lx, ly);
+        ctx.restore();
+      }
+    } else if (tool === 'whiteboard') {
+      const c = cells[idx(hx, hy)];
+      const d = pickFace(hx, hy, hoverW ? hoverW[0] : undefined, hoverW ? hoverW[1] : undefined);
+      const ok = d >= 0 && (!!W.board || W.cash >= BOARD_COST);
+      if (d >= 0) {
+        ctx.globalAlpha = ok ? .85 : .45; drawBoard(ctx, px, py, d); ctx.globalAlpha = 1;
+        ctx.fillStyle = ok ? '#4fd98c' : '#ff5d6f';
+        const [dx, dy] = BDIR[d];
+        if (dy === 1) ctx.fillRect(px, py + TS - 3, TS, 3); else if (dy === -1) ctx.fillRect(px, py, TS, 3);
+        else if (dx === 1) ctx.fillRect(px + TS - 3, py, 3, TS); else ctx.fillRect(px, py, 3, TS);
+      }
+      ctx.fillStyle = ok ? '#4fd98c26' : '#ff5d6f44'; ctx.fillRect(px, py, TS, TS);
+    } else if (tool === 'erase') {
+      const c = cells[idx(hx, hy)];
+      if (boardAt(hx, hy)) { ctx.fillStyle = '#ff5d6f66'; ctx.fillRect(px, py, TS, TS); }
+      else if (c && !c.perm) { ctx.fillStyle = '#ff5d6f66'; for (const [tx, ty] of c.tiles) ctx.fillRect(tx * TS, ty * TS, TS, TS); }
+      else { ctx.fillStyle = '#ffffff14'; ctx.fillRect(px, py, TS, TS); }
+    } else {
+      const sh = shapeFor(tool, rot);
+      const ts = sh.tiles.map(p => [p[0] + hx, p[1] + hy]);
+      const ok = W.cash >= COST[tool] && ts.every(([a, b]) => buildable(a, b) && !cells[idx(a, b)] && !playerOverlaps(a, b));
+      if (ok) { ctx.globalAlpha = .65; drawThing(ctx, tool, px, py, TS, null, tool === 'door' ? Object.assign({}, sh, { vert: doorVert(hx, hy, rot) }) : sh); ctx.globalAlpha = 1; }
+      ctx.fillStyle = ok ? '#4fd98c33' : '#ff5d6f44';
+      for (const [a, b] of ts) ctx.fillRect(a * TS, b * TS, TS, TS);
+    }
+  }
+
+  // customers
+  const cs = W.customers.slice().sort((a, b) => a.y - b.y);
+  for (const c of cs) {
+    const px = (c.x + c.jx) * TS, py = (c.y + c.jy) * TS + (c.state === 'walk' ? Math.sin(c.walk) * 1.2 : 0);
+    ctx.fillStyle = '#0005'; ctx.beginPath(); ctx.ellipse(px, py + 7, 7, 3, 0, 0, 6.3); ctx.fill();
+    if (c.state === 'gripe') {
+      ctx.strokeStyle = '#ffb340'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(px, py, 11 + Math.sin(now / 150), 0, 6.3); ctx.stroke();
+    }
+    if (c.state === 'atreg' && c.counter && !c.counter.cashier) {
+      ctx.strokeStyle = '#ffb340'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(px, py, 10 + Math.sin(now / 160), 0, 6.3); ctx.stroke();
+    }
+    if (c.alerted) {
+      ctx.strokeStyle = '#ff4a6b'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(px, py, 13 + Math.sin(now / 90) * 1.5, 0, 6.3); ctx.stroke();
+    }
+    ctx.fillStyle = c.alerted ? '#2a2d36' : c.shirt; circ(ctx, px, py, 7);
+    if (c.basket.length) {
+      ctx.fillStyle = '#d9a441'; rr(ctx, px - 5, py + 2, 10, 6, 1.5); ctx.fill();
+      ctx.fillStyle = P[c.basket[c.basket.length - 1].key].c; ctx.fillRect(px - 3, py + 3, 6, 2);
+    }
+    ctx.fillStyle = c.skin; circ(ctx, px + c.face * 1, py - 1, 4.3);
+    ctx.fillStyle = c.hair; ctx.beginPath(); ctx.arc(px + c.face * 1, py - 1.6, 4.5, Math.PI, 0); ctx.fill();
+    if (c.alerted) { ctx.fillStyle = '#0b0c10'; ctx.fillRect(px - 4 + c.face, py - 2.6, 8, 2.6); }
+    if (c.mood === 'bad') drawBadge(ctx, px + 8, py - 9, '#ff5d6f');
+    if (c.state === 'queue' && c.wait > c.patience * .6) drawBadge(ctx, px + 8, py - 9, '#ffb340');
+  }
+  // players: men in black suits (you, and your partner when playing together)
+  W.players.forEach((pl, i) => {
+    const remote = i !== NET.me;
+    if (remote && !pl.active) return;
+    const bx = remote && pl.vx !== undefined ? pl.vx : pl.x, by = remote && pl.vy !== undefined ? pl.vy : pl.y;
+    const ppx = bx * TS, ppy = by * TS + (pl.moving ? Math.sin(pl.walk) * 1.3 : 0), f = pl.face;
+    ctx.fillStyle = '#0006'; ctx.beginPath(); ctx.ellipse(ppx, ppy + 8, 8.5, 3.4, 0, 0, 6.3); ctx.fill();
+    ctx.fillStyle = '#0f1116'; circ(ctx, ppx, ppy, 8.2);
+    ctx.fillStyle = '#2a2f3b'; circ(ctx, ppx - 5.5, ppy + 1, 2.2); circ(ctx, ppx + 5.5, ppy + 1, 2.2);
+    ctx.fillStyle = '#f4f6fb'; ctx.beginPath(); ctx.moveTo(ppx - 3.4, ppy + .6); ctx.lineTo(ppx + 3.4, ppy + .6); ctx.lineTo(ppx, ppy + 7.6); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = pl.tie || '#d11f2f'; ctx.beginPath(); ctx.moveTo(ppx - 1.4, ppy + 1); ctx.lineTo(ppx + 1.4, ppy + 1); ctx.lineTo(ppx + 1.9, ppy + 5); ctx.lineTo(ppx, ppy + 7.4); ctx.lineTo(ppx - 1.9, ppy + 5); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#f2c9a0'; circ(ctx, ppx + f * 1, ppy - 1.8, 4.5);
+    ctx.fillStyle = '#15171c'; ctx.beginPath(); ctx.arc(ppx + f * 1, ppy - 2.4, 4.8, Math.PI, 0); ctx.fill();
+    ctx.strokeStyle = remote ? '#9fd3ff66' : '#ffffff40'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(ppx, ppy, 10, 0, 6.3); ctx.stroke();
+    if (!remote) { const tgt = interactTarget(); if (tgt) drawBubble(ctx, ppx, ppy - 12, tgt.label, '#8a4b00', 1); }
+  });
+  // speech bubbles
+  for (const c of cs) {
+    let b = null;
+    if (c.state === 'gripe') b = { t: P[c.gripeKey].n + ' is too pricey!', col: '#b3261e', life: 1 };
+    else if (c.say && c.say.life > 0) b = c.say;
+    else if (c.state === 'queue' && c.wait > c.patience * .6) b = { t: 'Hurry up!', col: '#a05a00', life: 1 };
+    else if (c.state === 'atreg' && c.counter && !c.counter.cashier && ((now / 1000 + c.id * 1.7) % 8) < 2.5) b = { t: 'Ring me up!', col: '#2a2d36', life: 1 };
+    if (!b) continue;
+    drawBubble(ctx, (c.x + c.jx) * TS, (c.y + c.jy) * TS - 9, b.t, b.col, Math.min(1, b.life / .4));
+  }
+  // cashier hire label
+  if (hover) {
+    for (const f of counters()) {
+      if (f.cashier || f.px === undefined || hover[0] !== f.px || hover[1] !== f.py) continue;
+      ctx.save();
+      ctx.font = "600 11px 'IBM Plex Mono', monospace"; ctx.textAlign = 'center';
+      const lab = 'Hire cashier ' + money(WAGE) + '/day', lx = f.px * TS + 16, ly = f.py * TS - 4;
+      ctx.fillStyle = '#000'; ctx.fillText(lab, lx + 1, ly + 1);
+      ctx.fillStyle = '#ffb340'; ctx.fillText(lab, lx, ly);
+      ctx.restore();
+    }
+  }
+  // security guard
+  if (W.guardHired && W.guard) {
+    const g = W.guard, gpx = g.x * TS, gpy = g.y * TS + Math.sin(g.walk) * 1.2;
+    ctx.fillStyle = '#0005'; ctx.beginPath(); ctx.ellipse(gpx, gpy + 7, 7, 3, 0, 0, 6.3); ctx.fill();
+    ctx.fillStyle = '#2b4a8a'; circ(ctx, gpx, gpy, 7.5);
+    ctx.fillStyle = '#f3c13a'; circ(ctx, gpx - g.face * 3, gpy + 2, 1.6);
+    ctx.fillStyle = '#d9a273'; circ(ctx, gpx + g.face, gpy - 1, 4.3);
+    ctx.fillStyle = '#15213f'; ctx.beginPath(); ctx.arc(gpx + g.face, gpy - 1.6, 4.8, Math.PI, 0); ctx.fill();
+    ctx.fillRect(gpx + g.face - 5.5, gpy - 2.2, 11, 1.4);
+  }
+  // floats
+  ctx.font = "600 12px 'IBM Plex Mono', monospace"; ctx.textAlign = 'center';
+  for (const f of W.floats) {
+    ctx.globalAlpha = clamp(1 - f.age / 1.4, 0, 1);
+    ctx.fillStyle = '#000'; ctx.fillText(f.t, f.x * TS + 1, (f.y - f.age * .8) * TS + 1);
+    ctx.fillStyle = f.col; ctx.fillText(f.t, f.x * TS, (f.y - f.age * .8) * TS);
+  }
+  ctx.globalAlpha = 1;
+  if (W.alarmT > 0) {
+    const a = .08 + .08 * Math.sin(now / 90);
+    ctx.fillStyle = `rgba(255,74,107,${a})`; ctx.fillRect(0, 0, CW, CH);
+    ctx.strokeStyle = '#ff4a6b'; ctx.lineWidth = 5; ctx.strokeRect(2.5, 2.5, CW - 5, CH - 5);
+  }
+}
+
+/* ================= UI ================= */
+const toolsEl = $('#tools');
+const rotBtn = document.createElement('button');
+rotBtn.type = 'button'; rotBtn.className = 'btn'; rotBtn.textContent = 'Rotate (R)';
+function rotate() { rot = (rot + 1) % 4; rotBtn.textContent = 'Rotate (R) · ' + rot * 90 + '°'; }
+rotBtn.addEventListener('click', rotate);
+toolsEl.appendChild(rotBtn);
+TOOLS.forEach(t => {
+  if (t.g) { const d = document.createElement('div'); d.className = 'cap grp'; d.textContent = t.g; toolsEl.appendChild(d); return; }
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'tool'; b.dataset.tool = t.id; b.setAttribute('aria-pressed', 'false');
+  const cvs = document.createElement('canvas'); cvs.width = 72; cvs.height = 72;
+  const cx = cvs.getContext('2d');
+  cx.fillStyle = '#2e3446'; cx.fillRect(0, 0, 72, 72);
+  if (t.id === 'select') {
+    cx.strokeStyle = '#ffb340'; cx.lineWidth = 4; cx.strokeRect(14, 14, 44, 44);
+    cx.fillStyle = '#ffb340'; cx.beginPath(); cx.moveTo(30, 28); cx.lineTo(30, 54); cx.lineTo(37, 48); cx.lineTo(42, 58); cx.lineTo(46, 56); cx.lineTo(41, 46); cx.lineTo(50, 45); cx.closePath(); cx.fill();
+  } else if (t.id === 'erase') {
+    cx.strokeStyle = '#ff5d6f'; cx.lineWidth = 6; cx.lineCap = 'round';
+    cx.beginPath(); cx.moveTo(20, 20); cx.lineTo(52, 52); cx.moveTo(52, 20); cx.lineTo(20, 52); cx.stroke();
+  } else if (t.id === 'whiteboard') {
+    cx.save(); cx.translate(6, 6); cx.scale(60 / 32, 60 / 32);
+    cx.fillStyle = '#6b4535'; cx.fillRect(0, 0, 32, 32);
+    cx.fillStyle = '#55392c'; for (let k = 8; k < 32; k += 8) cx.fillRect(0, k, 32, 1);
+    drawBoard(cx, 0, 0, 2);
+    cx.restore();
+  } else {
+    const fp = shapeFor(t.id, 0), sc = 60 / Math.max(fp.w, fp.h);
+    drawThing(cx, t.id, (72 - fp.w * sc) / 2, (72 - fp.h * sc) / 2, sc, null, fp);
+  }
+  b.appendChild(cvs);
+  const s = document.createElement('span');
+  s.innerHTML = '<b></b><i></i>';
+  s.firstChild.textContent = t.n;
+  s.lastChild.textContent = t.cost ? '$' + t.cost : t.sub;
+  b.appendChild(s);
+  b.addEventListener('click', () => setTool(t.id));
+  toolsEl.appendChild(b);
+});
+function setTool(id) {
+  tool = id;
+  document.querySelectorAll('.tool').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tool === id)));
+  cv.style.cursor = id === 'select' ? 'pointer' : 'crosshair';
+  if (id === 'whiteboard' && W && W.started) toast('Click a wall to mount it. It faces the room automatically (R flips sides).');
+}
+
+function worldAt(e) {
+  const r = cv.getBoundingClientRect();
+  const s = Math.min(r.width / CW, r.height / CH);
+  const ox = (r.width - CW * s) / 2, oy = (r.height - CH * s) / 2;
+  return [(e.clientX - r.left - ox) / s, (e.clientY - r.top - oy) / s];
+}
+function tileAt(e) {
+  const r = cv.getBoundingClientRect();
+  const s = Math.min(r.width / CW, r.height / CH);
+  const ox = (r.width - CW * s) / 2, oy = (r.height - CH * s) / 2;
+  const px = (e.clientX - r.left - ox) / s, py = (e.clientY - r.top - oy) / s;
+  return [Math.floor(px / TS), Math.floor(py / TS)];
+}
+function act(x, y, first) {
+  if (!inb(x, y)) return;
+  if (tool === 'select') {
+    if (!first) return;
+    const c = cells[idx(x, y)];
+    W.sel = c && FIX[c.t] ? c : null;
+    renderInspector();
+  } else if (tool === 'erase') demolish(x, y, first);
+  else if (tool === 'whiteboard') placeBoard(x, y, first, hoverW ? hoverW[0] : undefined, hoverW ? hoverW[1] : undefined);
+  else place(x, y, tool, first);
+}
+cv.addEventListener('pointerdown', e => {
+  if (!W.started || e.button === 2) return;
+  getAudio();
+  const [wx, wy] = worldAt(e);
+  for (const f of counters()) {
+    if (f.cashier || f.px === undefined) continue;
+    const cdx = wx - (f.px * TS + 16), cdy = wy - (f.py * TS + 16);
+    if (cdx * cdx + cdy * cdy < 15 * 15) { hireCashier(f); return; }
+  }
+  if (W.alarm) {
+    const gdx = wx - GUARD_POST.x * TS, gdy = wy - GUARD_POST.y * TS;
+    if (gdx * gdx + gdy * gdy < 18 * 18) { hireGuard(); return; }
+  }
+  hoverW = [wx, wy];
+  if (tool === 'select') { const [bx, by] = tileAt(e); if (boardAt(bx, by)) { openBoard(); return; } }
+  cv.setPointerCapture(e.pointerId);
+  const [x, y] = tileAt(e);
+  painting = true; lastPaint = idx(x, y);
+  act(x, y, true);
+});
+cv.addEventListener('pointermove', e => {
+  const t = tileAt(e);
+  hover = t; hoverW = worldAt(e);
+  if (painting && tool !== 'select') {
+    const i = inb(t[0], t[1]) ? idx(t[0], t[1]) : -1;
+    if (i !== lastPaint && i >= 0) { lastPaint = i; act(t[0], t[1], false); }
+  }
+});
+cv.addEventListener('pointerup', () => { painting = false; lastPaint = -1; });
+cv.addEventListener('pointercancel', () => { painting = false; });
+cv.addEventListener('pointerleave', () => { hover = null; hoverW = null; });
+cv.addEventListener('contextmenu', e => {
+  e.preventDefault();
+  if (!W.started) return;
+  const [x, y] = tileAt(e);
+  demolish(x, y, true);
+});
+window.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT') return;
+  if (e.key === 'Escape') { setTool('select'); W.sel = null; renderInspector(); }
+  else if (e.key === 'r' || e.key === 'R') rotate();
+  else if (e.key === ' ' || e.key === 'Enter') {
+    if (!W.started || !reportModal.hidden || !checkModal.hidden || !statsModal.hidden || !boardModal.hidden || !noticeModal.hidden) return;
+    if (document.activeElement && document.activeElement.tagName === 'BUTTON') document.activeElement.blur();
+    if (interact()) e.preventDefault();
+  }
+});
+
+/* inspector */
+const I = {
+  name: $('#iName'), empty: $('#iEmpty'), body: $('#iBody'), stockUi: $('#iStockUi'), chips: $('#iChips'),
+  pIn: $('#pIn'), meta: $('#iMeta'), bar: $('#iBar'), stock: $('#iStock'), auto: $('#iAuto'), note: $('#iNote'), cashRow: $('#iCashierRow'), cashier: $('#iCashier'), demo: $('#iDemo'), fill: $('#iFill')
+};
+function renderInspector() {
+  const f = W.sel;
+  if (!f || !exists(f)) {
+    W.sel = null;
+    I.name.textContent = 'Inspector'; I.empty.hidden = false; I.body.hidden = true; return;
+  }
+  I.empty.hidden = true; I.body.hidden = false;
+  I.name.textContent = FIX[f.t].n;
+  const stocked = !!FIX[f.t].cap;
+  I.stockUi.hidden = !stocked;
+  I.note.hidden = stocked;
+  I.cashRow.hidden = f.t !== 'counter' || !f.cashier;
+  if (f.t === 'counter') I.cashier.checked = !!f.cashier;
+  if (!stocked) {
+    I.note.textContent = f.t === 'counter'
+      ? 'You run this register. Customers queue on the outside of the L. Walk onto the open tile inside the L, then press Space (or click) to scan each item, then charge. Click the grey circle behind the register to hire a cashier ($90/day) and automate it.'
+      : 'Plants make the store feel nicer. They block the floor like any fixture.';
+  } else {
+    I.chips.innerHTML = '';
+    Object.keys(P).filter(k => P[k].t === f.t).forEach(k => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'chip'; b.style.setProperty('--sw', P[k].c);
+      b.setAttribute('aria-pressed', String(f.product === k));
+      b.innerHTML = '<b></b><span></span>';
+      b.firstChild.textContent = P[k].n;
+      b.lastChild.textContent = money(P[k].cost) + ' → ~' + money(P[k].mkt);
+      b.addEventListener('click', () => setProduct(f, k));
+      I.chips.appendChild(b);
+    });
+    I.auto.checked = !!f.auto;
+    if (document.activeElement !== I.pIn) I.pIn.value = f.price ? f.price.toFixed(2) : '';
+  }
+  refreshInspector();
+}
+function refreshInspector() {
+  const f = W.sel;
+  if (!f) return;
+  if (!FIX[f.t].cap) return;
+  const has = !!f.product, cap = capOf(f);
+  I.pIn.disabled = !has;
+  document.querySelectorAll('[data-add], #iFill, #pMinus, #pPlus, #iAuto').forEach(b => b.disabled = !has);
+  if (!has) { I.meta.textContent = 'Pick a product to start selling.'; I.bar.style.width = '0'; I.stock.textContent = '0 / ' + cap; return; }
+  const p = P[f.product];
+  const margin = f.price > 0 ? Math.round((f.price - p.cost) / f.price * 100) : 0;
+  I.meta.textContent = 'Market ' + money(p.mkt) + ' · cost ' + money(p.cost) + ' · margin ' + margin + '%';
+  I.bar.style.width = (f.stock / cap * 100) + '%';
+  I.bar.style.background = f.stock === 0 ? 'var(--bad)' : f.stock <= cap * .2 ? '#ff8a4a' : 'var(--accent)';
+  I.stock.textContent = f.stock + ' / ' + cap + ' units · fill costs ' + money((cap - f.stock) * p.cost) + (canRestock(f) ? '' : ' · walk over to restock');
+}
+function setProduct(f, k) {
+  if (NET.mode === 'guest') { netCmd('prod', f.tiles[0][0], f.tiles[0][1], k); return; }
+  if (f.product === k) return;
+  if (f.product && f.stock) W.cash += f.stock * P[f.product].cost;
+  f.product = k; f.stock = 0; f.price = r2(Math.round(P[k].mkt * 20) / 20);
+  saveSoon();
+  if (mine()) I.pIn.value = f.price.toFixed(2);
+  if (mine() || W.sel === f) renderInspector();
+}
+function addStock(f, n) {
+  if (NET.mode === 'guest') { netCmd('stock', f.tiles[0][0], f.tiles[0][1], n); return; }
+  if (!f.product) return;
+  const cap = capOf(f), p = P[f.product];
+  n = Math.min(n, cap - f.stock);
+  if (n <= 0) { toast('Already full.'); return; }
+  const cost = n * p.cost;
+  if (cost > W.cash) { toast('Not enough cash for that order.'); return; }
+  W.cash -= cost; f.stock += n;
+  tryMerge(f);
+  refreshInspector();
+  saveSoon();
+}
+function guardRestock(f) {
+  if (canRestock(f)) return true;
+  toast('Walk over to it to restock (or turn on auto-reorder).');
+  return false;
+}
+document.querySelectorAll('[data-add]').forEach(b => b.addEventListener('click', () => W.sel && guardRestock(W.sel) && addStock(W.sel, +b.dataset.add)));
+I.fill.addEventListener('click', () => W.sel && guardRestock(W.sel) && addStock(W.sel, 999));
+I.pIn.addEventListener('input', () => {
+  const v = parseFloat(I.pIn.value);
+  if (W.sel && v > 0) { W.sel.price = r2(v); pushPrice(W.sel); refreshInspector(); }
+});
+I.pIn.addEventListener('change', saveSoon);
+I.pIn.addEventListener('blur', () => { if (W.sel && W.sel.price) I.pIn.value = W.sel.price.toFixed(2); });
+$('#pMinus').addEventListener('click', () => { if (W.sel) { W.sel.price = Math.max(.05, r2(W.sel.price - .05)); I.pIn.value = W.sel.price.toFixed(2); pushPrice(W.sel); refreshInspector(); } });
+$('#pPlus').addEventListener('click', () => { if (W.sel) { W.sel.price = r2(W.sel.price + .05); I.pIn.value = W.sel.price.toFixed(2); pushPrice(W.sel); refreshInspector(); } });
+I.cashier.addEventListener('change', () => {
+  const f = W.sel;
+  if (!f || f.t !== 'counter') return;
+  setFlag(f, 'cashier', I.cashier.checked);
+});
+function pushPrice(f) { if (NET.mode === 'guest') netCmd('price', f.tiles[0][0], f.tiles[0][1], f.price); else saveSoon(); }
+function applyFlag(f, k, v) {
+  if (k === 'auto' && FIX[f.t].cap) f.auto = !!v;
+  else if (k === 'cashier' && f.t === 'counter') {
+    f.cashier = !!v;
+    if (f.cashier && f._cur) f._timer = .7 + .22 * f._cur.basket.length;
+    renderLanes(true);
+  }
+  saveSoon();
+}
+function setFlag(f, k, v) {
+  if (NET.mode === 'guest') { f[k] = !!v; netCmd('flag', f.tiles[0][0], f.tiles[0][1], k, !!v); return; }
+  applyFlag(f, k, v);
+  if (k === 'cashier') renderInspector();
+}
+I.auto.addEventListener('change', () => { if (W.sel) setFlag(W.sel, 'auto', I.auto.checked); });
+I.demo.addEventListener('click', () => { if (W.sel) demolish(W.sel.x, W.sel.y, true); });
+$('#restockAll').addEventListener('click', () => { if (NET.mode === 'guest') netCmd('restockall'); else restockAllNow(); });
+function restockAllNow() {
+  const list = fixtures().filter(f => f.product && f.stock < capOf(f) && canRestock(f));
+  if (!list.length) { toast('Nothing in reach to restock. Walk up to a fixture first.'); return; }
+  let spent = 0, n = 0;
+  if (W.cash < DELIVERY) { toast('Not enough cash.'); return; }
+  W.cash -= DELIVERY; spent += DELIVERY;
+  for (const f of list) {
+    if (!exists(f)) continue;
+    const need = capOf(f) - f.stock, cost = need * P[f.product].cost;
+    if (cost <= W.cash) { W.cash -= cost; f.stock += need; spent += cost; n++; tryMerge(f); }
+  }
+  toast(n ? 'Restocked ' + n + ' fixture' + (n > 1 ? 's' : '') + ' for ' + money(spent) : 'Not enough cash.');
+  refreshInspector();
+}
+
+/* checkout lanes: the player runs the register */
+const laneEl = $('#laneList');
+let laneSig = '', audio = null;
+function getAudio() {
+  try {
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    if (audio.state === 'suspended') audio.resume();
+  } catch (e) { /* no audio */ }
+  return audio;
+}
+let soundOn = true, siren = null;
+try { soundOn = localStorage.getItem('rt_sound') !== '0'; } catch (e) { /* default on */ }
+function tone(f, dur, type, vol, delay, f2) {
+  if (!soundOn) return;
+  const a = getAudio();
+  if (!a) return;
+  try {
+    const o = a.createOscillator(), g = a.createGain(), t = a.currentTime + (delay || 0);
+    o.type = type || 'sine';
+    o.frequency.setValueAtTime(f, t);
+    if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+    g.gain.setValueAtTime(.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol || .05, t + .015);
+    g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+    o.connect(g); g.connect(a.destination);
+    o.start(t); o.stop(t + dur + .03);
+  } catch (e) { /* no audio */ }
+}
+function hireSound() { netSnd('hire'); tone(523, .16, 'triangle', .07, 0); tone(659, .16, 'triangle', .07, .12); tone(784, .3, 'triangle', .08, .24); }
+function coinSound() { netSnd('coin'); tone(1318, .09, 'square', .02, 0); tone(1760, .22, 'square', .02, .08); }
+function caughtSound() { netSnd('caught'); tone(440, .12, 'triangle', .08, 0); tone(660, .12, 'triangle', .08, .1); tone(880, .32, 'triangle', .09, .2); }
+function sirenSound() {
+  netSnd('siren');
+  stopSiren(true);
+  if (!soundOn) return;
+  const a = getAudio();
+  if (!a) return;
+  try {
+    const o = a.createOscillator(), g = a.createGain();
+    o.type = 'sawtooth'; g.gain.value = .04;
+    o.connect(g); g.connect(a.destination);
+    const t = a.currentTime;
+    for (let i = 0; i < 80; i++) o.frequency.setValueAtTime(i % 2 ? 700 : 950, t + i * .25);
+    o.start(t); o.stop(t + 20);
+    siren = { o, g };
+  } catch (e) { /* no audio */ }
+}
+function stopSiren(now) {
+  if (!siren) return;
+  const { o, g } = siren;
+  siren = null;
+  try {
+    const t = audio.currentTime, fade = now ? .05 : .9;
+    g.gain.cancelScheduledValues(t);
+    g.gain.setValueAtTime(g.gain.value, t);
+    g.gain.linearRampToValueAtTime(.0001, t + fade);
+    o.stop(t + fade + .05);
+  } catch (e) { /* already stopped */ }
+}
+const muteBtn = $('#muteBtn');
+function refreshMute() { muteBtn.textContent = 'Sound: ' + (soundOn ? 'on' : 'off'); muteBtn.setAttribute('aria-pressed', String(soundOn)); }
+muteBtn.addEventListener('click', () => {
+  soundOn = !soundOn;
+  try { localStorage.setItem('rt_sound', soundOn ? '1' : '0'); } catch (e) { /* ignore */ }
+  if (!soundOn) stopSiren(true);
+  refreshMute();
+  if (soundOn) hireSound();
+});
+refreshMute();
+const buyAlarm = $('#buyAlarm');
+const guardRow = $('#guardRow'), guardChk = $('#guardChk');
+guardChk.addEventListener('change', () => {
+  if (NET.mode === 'guest') { netCmd('guard', guardChk.checked); return; }
+  W.guardHired = guardChk.checked;
+  if (!W.guardHired) W.guard = null; else hireSound();
+  toast(W.guardHired ? 'Guard hired (' + money(GUARD_WAGE) + '/day).' : 'Guard let go.');
+  saveSoon();
+});
+function refreshAlarmUi() {
+  guardRow.hidden = !W.alarm;
+  guardChk.checked = !!W.guardHired;
+  buyAlarm.disabled = W.alarm;
+  buyAlarm.textContent = W.alarm ? 'Alarm installed' : 'Install alarm · ' + money(ALARM_COST);
+}
+buyAlarm.addEventListener('click', () => {
+  if (NET.mode === 'guest') { netCmd('alarm'); return; }
+  if (W.alarm) return;
+  if (W.cash < ALARM_COST) { toast('Not enough cash for the alarm.'); return; }
+  W.cash -= ALARM_COST; W.alarm = true;
+  refreshAlarmUi();
+  toast('Alarm installed. Click the grey circle outside to hire a guard.');
+  save();
+});
+function beep() {
+  if (!soundOn) return;
+  try {
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    const o = audio.createOscillator(), g = audio.createGain();
+    o.type = 'square'; o.frequency.value = 1500; g.gain.value = .03;
+    o.connect(g); g.connect(audio.destination); o.start(); o.stop(audio.currentTime + .05);
+  } catch (e) { /* no audio */ }
+}
+function scanItem(f, k) {
+  const c = f._cur;
+  if (!c || c.scan[k]) return;
+  if (!atRegister(f)) { toast('Walk behind the register to ring them up.'); return; }
+  if (NET.mode === 'guest') { c.scan[k] = true; netCmd('scan', f.tiles[0][0], f.tiles[0][1], k); beep(); renderLanes(true); return; }
+  c.scan[k] = true; beep(); renderLanes(true);
+}
+function chargeLane(f) {
+  const c = f._cur;
+  if (!c || !c.scan.every(Boolean)) return;
+  if (!atRegister(f)) { toast('Walk behind the register to charge them.'); return; }
+  if (NET.mode === 'guest') { netCmd('charge', f.tiles[0][0], f.tiles[0][1]); f._cur = null; renderLanes(true); return; }
+  completeSale(f); renderLanes(true);
+}
+let fbSig = '';
+function refreshFeedback(force) {
+  const g = W.st.gripes || {};
+  const keys = Object.keys(g).filter(k => P[k]).sort((a, b) => g[b] - g[a]);
+  const priceOf = k => { const f = fixtures().find(o => o.product === k); return f ? f.price : null; };
+  const sig = keys.map(k => k + g[k] + ':' + priceOf(k)).join('|') + '#' + (W.st.heard || 0);
+  if (sig === fbSig && !force) return;
+  fbSig = sig;
+  const el = $('#fbList');
+  el.innerHTML = '';
+  if (!keys.length) {
+    const p = document.createElement('p'); p.className = 'empty';
+    p.textContent = 'No complaints yet. Shoppers who find something too expensive will stop at it and wait. Walk up and press Space to hear them out.';
+    el.appendChild(p); return;
+  }
+  keys.forEach(k => {
+    const pr = priceOf(k), b = document.createElement('button');
+    b.type = 'button'; b.className = 'scanitem'; b.style.width = '100%'; b.style.marginBottom = '6px';
+    const a1 = document.createElement('span'); a1.textContent = P[k].n + ' \u00d7' + g[k];
+    const a2 = document.createElement('span'); a2.textContent = (pr === null ? 'not stocked' : money(pr)) + ' / mkt ' + money(P[k].mkt);
+    b.appendChild(a1); b.appendChild(a2);
+    b.addEventListener('click', () => { const f = fixtures().find(o => o.product === k); if (f) { W.sel = f; renderInspector(); } });
+    el.appendChild(b);
+  });
+  const h = document.createElement('p'); h.className = 'hint'; h.textContent = 'Heard out: ' + (W.st.heard || 0) + ' of ' + keys.reduce((n, k) => n + g[k], 0) + '. Click a row to open that fixture.';
+  el.appendChild(h);
+}
+function renderLanes(force) {
+  const cs = counters();
+  const sig = cs.map((f, i) => i + (f.cashier ? 'H' : 'M') + (atRegister(f) ? 'P' : 'p') + (f._cur ? f._cur.id + ':' + f._cur.scan.map(v => v ? 1 : 0).join('') : '-') + ':' + (f._q ? f._q.length : 0)).join('|');
+  if (sig === laneSig && !force) return;
+  laneSig = sig;
+  laneEl.innerHTML = '';
+  if (!cs.length) {
+    const p = document.createElement('p'); p.className = 'empty';
+    p.textContent = 'Build a checkout register (an L of four tiles). You ring customers up yourself.';
+    laneEl.appendChild(p); return;
+  }
+  cs.forEach((f, i) => {
+    const d = document.createElement('div'); d.className = 'lane';
+    const h = document.createElement('div'); h.className = 'lh';
+    const b = document.createElement('b'); b.textContent = 'Register ' + (i + 1);
+    const w = document.createElement('span'); w.className = 'hint'; w.textContent = (f._q ? f._q.length : 0) + ' waiting';
+    h.appendChild(b); h.appendChild(w); d.appendChild(h);
+    if (f.cashier) {
+      const p = document.createElement('p'); p.className = 'hint'; p.textContent = 'Cashier on duty (' + money(WAGE) + '/day).'; d.appendChild(p);
+    } else if (f._cur) {
+      const c = f._cur;
+      if (!atRegister(f)) { const hp = document.createElement('p'); hp.className = 'hint'; hp.textContent = 'Walk behind the register (the open tile inside the L) to serve.'; d.appendChild(hp); }
+      c.basket.forEach((line, k) => {
+        const bt = document.createElement('button');
+        bt.type = 'button'; bt.className = 'scanitem'; bt.setAttribute('aria-pressed', String(!!c.scan[k]));
+        const a1 = document.createElement('span'); a1.textContent = P[line.key].n + ' ×' + line.q;
+        const a2 = document.createElement('span'); a2.textContent = money(line.q * line.price);
+        bt.appendChild(a1); bt.appendChild(a2);
+        bt.addEventListener('click', () => scanItem(f, k));
+        d.appendChild(bt);
+      });
+      const total = c.basket.reduce((sum, l) => sum + l.q * l.price, 0);
+      const ch = document.createElement('button');
+      ch.type = 'button'; ch.className = 'btn primary'; ch.textContent = 'Charge ' + money(total);
+      ch.disabled = !c.scan.every(Boolean);
+      ch.addEventListener('click', () => chargeLane(f));
+      d.appendChild(ch);
+    } else {
+      const p = document.createElement('p'); p.className = 'hint'; p.textContent = 'Waiting for a customer.'; d.appendChild(p);
+    }
+    laneEl.appendChild(d);
+  });
+}
+
+/* sign */
+const signEl = $('#sign');
+function setOpen(v) {
+  if (NET.mode === 'guest') { netCmd('open', v); return; }
+  if (v && (!W.started || W.reporting)) return;
+  if (v && W.minutes >= DAY_END) return;
+  if (v && !W.board) { toast('Mount a whiteboard on a wall first. It is where you pay your bills.'); if (mine()) setTool('whiteboard'); return; }
+  W.open = v;
+  signEl.classList.toggle('is-open', v);
+  signEl.setAttribute('aria-checked', String(v));
+  signEl.setAttribute('aria-label', 'Store sign. Currently ' + (v ? 'open' : 'closed') + '. Activate to ' + (v ? 'close' : 'open') + ' the store.');
+  $('#signCap').textContent = v ? 'Click to close' : 'Click to open';
+  if (v) {
+    if (!W.everOpened) { W.everOpened = true; $('#tips').hidden = true; }
+    if (!counters().length) toast('No checkout counter yet. Shoppers will not be able to pay.');
+    else if (!fixtures().some(f => f.product && f.stock > 0)) toast('Nothing is stocked. Shoppers will walk out.');
+  } else if (!W.reporting) toast('Closed. The clock is paused while you rebuild.');
+  save();
+}
+signEl.addEventListener('click', () => setOpen(!W.open));
+
+/* speed */
+document.querySelectorAll('#speed button').forEach(b => b.addEventListener('click', () => {
+  if (NET.mode === 'guest') { netCmd('speed', +b.dataset.s); return; }
+  setSpeed(+b.dataset.s);
+}));
+function setSpeed(n) { W.speed = n; document.querySelectorAll('#speed button').forEach(o => o.setAttribute('aria-pressed', String(+o.dataset.s === n))); }
+
+/* name */
+$('#storeName').addEventListener('input', e => { W.name = e.target.value; });
+$('#storeName').addEventListener('change', save);
+
+/* new game */
+let confirmT;
+$('#newGame').addEventListener('click', e => {
+  const b = e.currentTarget;
+  if (b.dataset.arm) {
+    clearTimeout(confirmT); delete b.dataset.arm; b.textContent = 'New game';
+    try { localStorage.removeItem(SAVE_KEY); } catch (err) {}
+    startNew();
+  } else {
+    b.dataset.arm = '1'; b.textContent = 'Click again to confirm';
+    confirmT = setTimeout(() => { delete b.dataset.arm; b.textContent = 'New game'; }, 3000);
+  }
+});
+
+/* modals */
+const checkModal = $('#checkModal'), reportModal = $('#reportModal');
+function startNew() {
+  resetWorld(false);
+  syncUiToWorld();
+  $('#tips').hidden = false;
+  $('#chkDate').textContent = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  $('#chkName').value = 'Corner Market';
+  checkModal.hidden = false;
+  W.cash = 0; W.shownCash = 0;
+  setTimeout(() => $('#chkName').focus(), 50);
+}
+$('#depositBtn').addEventListener('click', () => {
+  W.name = ($('#chkName').value || 'Corner Market').trim() || 'Corner Market';
+  $('#storeName').value = W.name;
+  W.started = true;
+  W.cash = 25000; W.shownCash = 0;
+  checkModal.hidden = true;
+  toast('Walk with WASD or arrows. Press Space near things to use them.');
+  save();
+});
+function syncUiToWorld() {
+  $('#storeName').value = W.name;
+  signEl.classList.remove('is-open');
+  signEl.setAttribute('aria-checked', 'false');
+  $('#signCap').textContent = 'Click to open';
+  document.querySelectorAll('#speed button').forEach(o => o.setAttribute('aria-pressed', String(+o.dataset.s === W.speed)));
+  $('#tips').hidden = W.everOpened;
+  renderInspector();
+  refreshAlarmUi();
+  billSig = '';
+  refreshBillsUi();
+  fbSig = '';
+}
+/* ---------- whiteboard UI: rent & utility bills ---------- */
+const boardModal = $('#boardModal'), noticeModal = $('#noticeModal');
+const BILL_NAME = { rent: 'Rent', util: 'Utilities' };
+const BILL_PAYEE = { rent: 'Main Street Properties', util: 'City Power & Water' };
+let boardFocus = null, billSig = '';
+const billAge = b => W.day - b.day;
+const billsTotal = () => r2(W.bills.reduce((sum, b) => sum + b.amt, 0));
+const overdueBills = () => W.bills.filter(b => billAge(b) >= BILL_GRACE);
+const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
+const sortedBills = () => W.bills.slice().sort((a, b) => a.day - b.day || a.id - b.id);
+
+function refreshBillsUi() {
+  if (!W) return;
+  const total = billsTotal(), od = overdueBills().length;
+  const cap = $('#signCap');
+  if (!W.open && !W.reporting && W.started) { const t = W.board ? 'Click to open' : 'Needs a whiteboard'; if (cap.textContent !== t) cap.textContent = t; }
+  const sig = [total, od, W.board ? 1 : 0, W.day, W.bills.length].join('|');
+  if (sig === billSig) return;
+  billSig = sig;
+  const v = $('#billsV'); v.textContent = money(total);
+  v.classList.toggle('neg', od > 0); v.classList.toggle('warn', od === 0 && total > 0);
+  $('#bOwed').textContent = money(total);
+  const oldest = W.bills.length ? Math.max(...W.bills.map(billAge)) : -1;
+  $('#bOld').textContent = oldest < 0 ? 'None' : oldest <= 0 ? 'Tonight' : plural(oldest, 'day') + ' old';
+  $('#bOld').className = od ? 'neg' : '';
+  const open = $('#bOpen'); open.disabled = !W.board; open.textContent = W.board ? 'Open whiteboard' : 'No whiteboard yet';
+  $('#bNote').textContent = W.board
+    ? 'Rent and utilities are billed each night. Walk up to the whiteboard and press Space to pay them. Bills unpaid for 14 days bring overdue notices. Wages and loan interest are still paid automatically.'
+    : 'Buy a whiteboard (Office) and mount it on a wall. It is where you pay rent and utilities, and the store will not open without one.';
+  const tb = document.querySelector('.tool[data-tool="whiteboard"] i');
+  if (tb) tb.textContent = W.board ? 'owned, moving is free' : '$' + BOARD_COST;
+}
+function wbSay(msg, kind) { if (NET.mode === 'host' && NET.ready && actor !== NET.me) { netSend({ t: 'wb', m: msg, k: kind }); return; } const m = $('#wbMsg'); m.textContent = msg || ''; m.className = 'wb-msg' + (kind ? ' ' + kind : ''); }
+function mk(tag, cls, text) { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; }
+function renderBoard() {
+  const rows = $('#wbRows'); rows.innerHTML = '';
+  $('#wbSub').textContent = (W.name || 'Corner Market') + ' · Day ' + W.day;
+  const list = sortedBills(), total = billsTotal();
+  if (!list.length) rows.appendChild(mk('p', 'wb-clear', 'All paid up! ✓'));
+  list.forEach((b, i) => {
+    const r = mk('div', 'wb-row'); r.style.setProperty('--tilt', (((i * 7) % 5) - 2) * .3 + 'deg');
+    const what = mk('div', 'wb-what'), age = billAge(b), left = BILL_GRACE - age;
+    what.appendChild(mk('span', 'wb-nm', 'Day ' + b.day + ' · ' + BILL_NAME[b.k]));
+    what.appendChild(mk('small', 'wb-due ' + (left <= 0 ? 'late' : left <= 5 ? 'warn' : 'ok'),
+      BILL_PAYEE[b.k] + ' · ' + (left <= 0 ? 'PAST DUE' : 'notice in ' + plural(left, 'day'))));
+    const pay = mk('button', 'wb-pay', 'Pay');
+    pay.type = 'button'; pay.setAttribute('aria-label', 'Pay ' + BILL_NAME[b.k] + ' for day ' + b.day + ', ' + money(b.amt));
+    pay.addEventListener('click', () => payBill(b.id));
+    r.append(what, mk('span', 'wb-amt', money(b.amt)), pay);
+    rows.appendChild(r);
+  });
+  const foot = $('#wbFoot'); foot.innerHTML = '';
+  if (list.length) {
+    const t = mk('div', 'wb-total', 'Total owed'); t.appendChild(mk('b', '', money(total))); foot.appendChild(t);
+  }
+  foot.appendChild(mk('div', 'wb-cash', 'Cash on hand: ' + money(W.cash)));
+  if (list.length > 1) {
+    const all = mk('button', 'wb-pay all', 'Pay all'); all.type = 'button';
+    all.addEventListener('click', payAll); foot.appendChild(all);
+  }
+  const paid = $('#wbPaid'); paid.innerHTML = '';
+  if (W.paidLog.length) {
+    paid.appendChild(mk('em', '', 'Paid:'));
+    W.paidLog.forEach(p => paid.appendChild(mk('span', '', 'Day ' + p.day + ' ' + BILL_NAME[p.k] + ' ' + money(p.amt))));
+  }
+}
+function settleBill(b) {
+  W.cash = r2(W.cash - b.amt);
+  W.bills.splice(W.bills.indexOf(b), 1);
+  W.paidLog.unshift({ day: b.day, k: b.k, amt: b.amt });
+  if (W.paidLog.length > 6) W.paidLog.length = 6;
+}
+function payBill(id) {
+  if (NET.mode === 'guest') { netCmd('paybill', id); return; }
+  const b = W.bills.find(o => o.id === id);
+  if (!b) return;
+  if (W.cash < b.amt) { wbSay('Not enough cash. You are ' + money(b.amt - W.cash) + ' short.'); return; }
+  settleBill(b); coinSound();
+  renderBoard(); wbSay('Paid ' + money(b.amt) + '.', 'good'); refreshBillsUi(); save();
+  if (mine()) { const first = $('#wbRows .wb-pay'); if (first) first.focus(); else $('#wbClose').focus(); }
+}
+function payAll() {
+  if (NET.mode === 'guest') { netCmd('payall'); return; }
+  let n = 0, spent = 0;
+  for (const b of sortedBills()) { if (W.cash < b.amt) break; spent += b.amt; settleBill(b); n++; }
+  if (!n) { wbSay('Not enough cash to pay even the oldest bill.'); return; }
+  coinSound(); renderBoard();
+  wbSay(W.bills.length ? 'Paid ' + plural(n, 'bill') + ' (' + money(spent) + '). Out of cash for the rest.' : 'Paid everything (' + money(spent) + ').', W.bills.length ? '' : 'good');
+  refreshBillsUi(); save();
+  if (mine()) $('#wbClose').focus();
+}
+function openBoard() {
+  if (!W.board) return;
+  if (!nearBoard()) { toast('Walk up to the whiteboard to check your bills.'); return; }
+  boardFocus = document.activeElement;
+  renderBoard(); wbSay('');
+  boardModal.hidden = false;
+  const f = $('#wbRows .wb-pay') || $('#wbClose'); f.focus();
+}
+function closeBoard() {
+  if (boardModal.hidden) return;
+  boardModal.hidden = true;
+  if (boardFocus && boardFocus.focus) { try { boardFocus.focus(); } catch (err) {} }
+}
+$('#bOpen').addEventListener('click', openBoard);
+$('#wbClose').addEventListener('click', closeBoard);
+boardModal.addEventListener('click', e => { if (e.target === boardModal) closeBoard(); });
+
+/* overdue notices: appear at the start of each day once any bill is 14+ days old */
+function closeNotice() { noticeModal.hidden = true; }
+function showNotice(od) {
+  const list = od.slice().sort((a, b) => a.day - b.day || a.id - b.id);
+  const oldest = billAge(list[0]);
+  const tier = oldest >= BILL_GRACE * 2 ? 3 : oldest >= BILL_GRACE * 1.5 ? 2 : 1;
+  $('#ntTitle').textContent = ['Past due notice', 'Second notice', 'Final notice'][tier - 1];
+  $('#ntStamp').textContent = tier === 3 ? 'FINAL' : 'PAST DUE';
+  $('#ntBody').textContent = [
+    (W.name || 'Corner Market') + ' has charges that have gone unpaid for two weeks or more. Please settle them at your earliest convenience.',
+    'This is a second reminder. These charges are now more than three weeks old. Please pay them right away.',
+    'FINAL NOTICE. These charges are more than four weeks overdue. Please pay them immediately.'
+  ][tier - 1];
+  const tb = $('#ntTable'); tb.innerHTML = '';
+  list.slice(0, 6).forEach(b => {
+    const tr = document.createElement('tr'); tr.innerHTML = '<td></td><td></td>';
+    tr.children[0].textContent = 'Day ' + b.day + ' · ' + BILL_NAME[b.k] + ' (' + plural(billAge(b), 'day') + ')';
+    tr.children[1].textContent = money(b.amt); tb.appendChild(tr);
+  });
+  if (list.length > 6) {
+    const tr = document.createElement('tr'); tr.innerHTML = '<td></td><td></td>';
+    tr.children[0].textContent = '+ ' + (list.length - 6) + ' more'; tb.appendChild(tr);
+  }
+  const tot = document.createElement('tr'); tot.className = 'tot'; tot.innerHTML = '<td>Total past due</td><td></td>';
+  tot.children[1].textContent = money(r2(od.reduce((sum, b) => sum + b.amt, 0))); tb.appendChild(tot);
+  $('#ntGo').hidden = !W.board;
+  netSend({ t: 'notice', title: $('#ntTitle').textContent, stamp: $('#ntStamp').textContent, body: $('#ntBody').textContent, table: $('#ntTable').innerHTML, go: !!W.board });
+  noticeModal.hidden = false;
+  ($('#ntGo').hidden ? $('#ntClose') : $('#ntGo')).focus();
+}
+function checkNotices() {
+  if (W.reporting || W.noticeDay === W.day) return;
+  const od = overdueBills();
+  if (!od.length) return;
+  W.noticeDay = W.day;
+  showNotice(od);
+}
+$('#ntClose').addEventListener('click', closeNotice);
+$('#ntGo').addEventListener('click', () => { closeNotice(); toast('Walk up to your whiteboard and press Space to pay.'); });
+document.addEventListener('keydown', e => {
+  const m = !boardModal.hidden ? boardModal : !noticeModal.hidden ? noticeModal : null;
+  if (!m) return;
+  if (e.key === 'Escape') { e.preventDefault(); if (m === boardModal) closeBoard(); else closeNotice(); return; }
+  if (e.key === 'Tab') {
+    const f = [...m.querySelectorAll('button:not([disabled])')].filter(b => !b.hidden && b.offsetParent !== null);
+    if (!f.length) return;
+    const i = f.indexOf(document.activeElement);
+    if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); }
+    else if (!e.shiftKey && i === f.length - 1) { e.preventDefault(); f[0].focus(); }
+  }
+});
+
+/* ---------- bank loan ---------- */
+const loanBorrow = $('#loanBorrow'), loanRepay = $('#loanRepay'), loanAll = $('#loanAll');
+loanBorrow.addEventListener('click', () => {
+  if (NET.mode === 'guest') { netCmd('borrow'); return; }
+  if (W.loan + LOAN_STEP > LOAN_MAX) { toast('Credit limit reached (' + money(LOAN_MAX) + ').'); return; }
+  W.loan = r2(W.loan + LOAN_STEP); W.cash += LOAN_STEP;
+  coinSound();
+  toast('Borrowed ' + money(LOAN_STEP) + '. Interest is ' + money(W.loan * LOAN_RATE) + ' a day.');
+  refreshBank(); save();
+});
+function repayLoan(amt) {
+  if (NET.mode === 'guest') { netCmd('repay', amt); return; }
+  amt = r2(Math.min(amt, W.loan));
+  if (amt <= 0) { toast('No loan to repay.'); return; }
+  if (W.cash < amt) { toast('Not enough cash to repay ' + money(amt) + '.'); return; }
+  W.loan = r2(W.loan - amt); W.cash -= amt;
+  coinSound();
+  toast('Repaid ' + money(amt) + '.');
+  refreshBank(); save();
+}
+loanRepay.addEventListener('click', () => repayLoan(LOAN_STEP));
+loanAll.addEventListener('click', () => repayLoan(W.loan));
+function refreshBank() {
+  $('#loanBal').textContent = money(W.loan);
+  $('#loanRate').textContent = (LOAN_RATE * 100) + '% / day (' + money(W.loan * LOAN_RATE) + ')';
+  loanBorrow.disabled = W.loan + LOAN_STEP > LOAN_MAX;
+  loanRepay.disabled = loanAll.disabled = W.loan <= 0;
+}
+
+/* ---------- rating drivers ---------- */
+function repCheck() {
+  const fx = fixtures().filter(f => f.product);
+  if (fx.length) {
+    const ok = fx.filter(f => f.stock > 0).length / fx.length;
+    if (ok >= .9) W.rep = clamp(W.rep + .35, 0, 100);
+    else if (ok < .6) W.rep = clamp(W.rep - .6, 0, 100);
+  }
+  const cs = counters();
+  if (cs.length) {
+    const worst = Math.max(...cs.map(f => (f._q ? f._q.length : 0) + (f._cur ? 1 : 0)));
+    if (worst <= 2) W.rep = clamp(W.rep + .25, 0, 100);
+    else if (worst >= 5) W.rep = clamp(W.rep - .6, 0, 100);
+  }
+}
+
+/* ---------- stats screen ---------- */
+const statsModal = $('#statsModal');
+const kfmt = v => (v < 0 ? '-' : '') + '$' + (Math.abs(v) >= 1000 ? (Math.abs(v) / 1000).toFixed(1) + 'k' : Math.round(Math.abs(v)));
+function showStats() {
+  const H = W.hist.slice(-14), st = W.st;
+  // profit chart
+  if (!H.length) $('#stChart').innerHTML = '<p class="empty">Finish a day to see your profit chart.</p>';
+  else {
+    const bw = 34, gap = 10, ch = 140, pad = 22, n = Math.max(H.length, 12);
+    const vals = H.map(h => h.profit), max = Math.max(1, ...vals), min = Math.min(0, ...vals), span = max - min || 1;
+    const zero = pad + (max / span) * ch;
+    let g = '<line x1="0" x2="' + (n * (bw + gap) + gap) + '" y1="' + zero + '" y2="' + zero + '" style="stroke:var(--line)"/>';
+    H.forEach((h, i) => {
+      const x = gap + i * (bw + gap), bh = Math.max(1, Math.abs(h.profit) / span * ch), y = h.profit >= 0 ? zero - bh : zero;
+      g += '<rect x="' + x + '" y="' + y + '" width="' + bw + '" height="' + bh + '" rx="3" style="fill:var(' + (h.profit >= 0 ? '--good' : '--bad') + ')"/>';
+      g += '<text x="' + (x + bw / 2) + '" y="' + (h.profit >= 0 ? y - 4 : y + bh + 11) + '" text-anchor="middle" style="fill:var(--fg);font:10px var(--mono)">' + kfmt(h.profit) + '</text>';
+      g += '<text x="' + (x + bw / 2) + '" y="' + (pad * 2 + ch + 6) + '" text-anchor="middle" style="fill:var(--muted);font:10px var(--mono)">D' + h.d + '</text>';
+    });
+    $('#stChart').innerHTML = '<svg viewBox="0 0 ' + (n * (bw + gap) + gap) + ' ' + (ch + pad * 2 + 10) + '" width="100%" style="max-height:230px" role="img" aria-label="Profit per day">' + g + '</svg>';
+  }
+  // best sellers
+  const tot = Object.assign({}, W.sold);
+  for (const k in st.per) tot[k] = (tot[k] || 0) + st.per[k];
+  const top = Object.keys(tot).filter(k => P[k]).sort((a, b) => tot[b] - tot[a]).slice(0, 6);
+  $('#stBest').innerHTML = top.length
+    ? top.map(k => '<div class="sbar"><span>' + P[k].n + '</span><b style="width:' + Math.max(4, tot[k] / tot[top[0]] * 100) + '%"></b><span>' + tot[k] + '</span></div>').join('')
+    : '<p class="empty">No sales yet.</p>';
+  // theft vs guard
+  const sum = (arr, k) => arr.reduce((a, h) => a + (h[k] || 0), 0);
+  const stolen = sum(W.hist, 'stolen') + (st.stolen || 0), sg = sum(W.hist, 'sg') + (st.savedGuard || 0), ss = sum(W.hist, 'ss') + (st.savedSelf || 0), gw = sum(W.hist, 'gw');
+  const net = sg - gw;
+  const rows = [
+    ['Stock lost to thieves', money(stolen), 'neg'],
+    ['Recovered by you', money(ss), 'pos'],
+    ['Recovered by your guard', money(sg), 'pos'],
+    ['Guard wages paid', money(gw), ''],
+    ['Guard net benefit', money(net), net >= 0 ? 'pos' : 'neg']
+  ];
+  $('#stTheft').innerHTML = rows.map(r => '<dt>' + r[0] + '</dt><dd class="' + r[2] + '">' + r[1] + '</dd>').join('');
+  // recent days
+  $('#stTable').innerHTML = '<tr><th>Day</th><th>Sales</th><th>Profit</th><th>Rating</th></tr>' + (H.slice(-7).reverse().map(h =>
+    '<tr><td>Day ' + h.d + '</td><td>' + money(h.rev) + '</td><td class="' + (h.profit >= 0 ? 'pos' : 'neg') + '">' + money(h.profit) + '</td><td>★ ' + (h.rate / 20).toFixed(1) + '</td></tr>').join('') || '<tr><td colspan="4">No finished days yet.</td></tr>');
+  statsModal.hidden = false;
+}
+$('#statsBtn').addEventListener('click', showStats);
+// Cloak: open an about:blank tab that frames this exact page. The frame keeps the real
+// site's origin, so localStorage saves still go to the actual website.
+(function () {
+  const cb = $('#cb');
+  if (window.top !== window.self) { cb.hidden = true; return; }
+  cb.addEventListener('click', () => {
+    const w = window.open('about:blank', '_blank');
+    if (!w) { toast('Pop-up blocked. Allow pop-ups for this site to use Cloak.'); return; }
+    const d = w.document;
+    d.open();
+    d.write('<!doctype html><html><head><meta charset="utf-8"><title>about:blank</title>' +
+      '<style>html,body{margin:0;height:100%;overflow:hidden;background:#000}iframe{border:0;width:100%;height:100%}</style></head>' +
+      '<body><iframe id="g" allowfullscreen></iframe></body></html>');
+    d.close();
+    d.getElementById('g').src = location.href;
+  });
+})();
+$('#statsClose').addEventListener('click', () => { statsModal.hidden = true; });
+statsModal.addEventListener('click', e => { if (e.target === statsModal) statsModal.hidden = true; });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !statsModal.hidden) statsModal.hidden = true; });
+
+function showReport() {
+  const st = W.st;
+  const util = fixtures().length * 4, wages = counters().filter(f => f.cashier).length * WAGE, gWages = (W.guardHired && W.alarm) ? GUARD_WAGE : 0, interest = r2(W.loan * LOAN_RATE), overhead = RENT + util + wages + gWages + interest;
+  // Payroll and loan interest still come straight out of the bank. Rent and utilities become bills.
+  if (W.billedDay !== W.day) {
+    W.billedDay = W.day;
+    W.cash -= wages + gWages + interest;
+    W.bills.push({ id: W.billSeq++, day: W.day, k: 'rent', amt: RENT });
+    if (util > 0) W.bills.push({ id: W.billSeq++, day: W.day, k: 'util', amt: util });
+  }
+  const profit = st.rev - st.cogs - (st.stolen || 0) - overhead;
+  let best = null, bn = 0;
+  for (const k in st.per) if (st.per[k] > bn) { bn = st.per[k]; best = k; }
+  const dRep = W.rep - (st.repStart === undefined ? W.rep : st.repStart);
+  const entry = { d: W.day, profit: r2(profit), rev: r2(st.rev), stolen: r2(st.stolen || 0), sg: r2(st.savedGuard || 0), ss: r2(st.savedSelf || 0), gw: gWages, rate: Math.round(W.rep), int: interest };
+  const hi = W.hist.findIndex(h => h.d === W.day);
+  if (hi >= 0) W.hist[hi] = entry; else W.hist.push(entry);
+  if (W.hist.length > 30) W.hist.shift();
+  for (const k in st.per) W.sold[k] = (W.sold[k] || 0) + st.per[k];
+  const rows = [
+    ['Sales', money(st.rev), ''],
+    ['Cost of goods sold', '-' + money(st.cogs), ''],
+    ['Stolen stock (at cost)', '-' + money(st.stolen || 0), ''],
+    ['Rent (added to bills)', '-' + money(RENT), ''],
+    ['Utilities (added to bills)', '-' + money(util), ''],
+    ['Cashier wages', '-' + money(wages), ''],
+    ...(gWages ? [['Guard wages', '-' + money(gWages), '']] : []),
+    ...(interest ? [['Loan interest (' + (LOAN_RATE * 100) + '% of ' + money(W.loan) + ')', '-' + money(interest), '']] : []),
+    ['Customers served', String(st.cust), ''],
+    ['Walked out without buying', String(st.walk), ''],
+    ...(Object.keys(st.gripes || {}).length ? [['Price complaints (heard out)', Object.values(st.gripes).reduce((a, b) => a + b, 0) + ' (' + (st.heard || 0) + ')', '']] : []),
+    ['Shoplifters caught', String(st.caught || 0), ''],
+    ...((st.savedGuard || 0) ? [['Stolen back by guard', money(st.savedGuard), '']] : []),
+    ['Rating', '★ ' + (W.rep / 20).toFixed(1) + ' (' + (dRep >= 0 ? '+' : '') + (dRep / 20).toFixed(2) + ')', ''],
+    ['Best seller', best ? P[best].n + ' (' + bn + ')' : 'None', '']
+  ];
+  $('#rTitle').textContent = 'Day ' + W.day + ' complete';
+  const tb = $('#rTable');
+  tb.innerHTML = '';
+  rows.forEach(r => { const tr = document.createElement('tr'); tr.innerHTML = '<td></td><td></td>'; tr.children[0].textContent = r[0]; tr.children[1].textContent = r[1]; tb.appendChild(tr); });
+  const tr = document.createElement('tr'); tr.className = 'total';
+  tr.innerHTML = '<td>Net profit</td><td></td>';
+  tr.children[1].textContent = money(profit); tr.children[1].className = profit >= 0 ? 'pos' : 'neg';
+  tb.appendChild(tr);
+  const cr = document.createElement('tr');
+  if (W.loan > 0) { const lr = document.createElement('tr'); lr.innerHTML = '<td>Loan balance</td><td></td>'; lr.children[1].textContent = money(W.loan); tb.appendChild(lr); }
+  cr.innerHTML = '<td>Cash on hand</td><td></td>'; cr.children[1].textContent = money(W.cash); if (W.cash < 0) cr.children[1].className = 'neg';
+  tb.appendChild(cr);
+  const owed = billsTotal();
+  if (owed > 0) {
+    const br = document.createElement('tr'); br.innerHTML = '<td></td><td></td>';
+    br.children[0].textContent = W.board ? 'Unpaid bills (pay at the whiteboard)' : 'Unpaid bills (mount a whiteboard)';
+    br.children[1].textContent = money(owed); if (overdueBills().length) br.children[1].className = 'neg';
+    tb.appendChild(br);
+  }
+  netSend({ t: 'report', title: $('#rTitle').textContent, html: tb.innerHTML });
+  reportModal.hidden = false;
+  W.reportShown = true;
+  save();
+}
+function doNextDay() {
+  if (!W.reporting) return;
+  reportModal.hidden = true;
+  W.day++; W.minutes = DAY_START; W.reporting = false; W.reportShown = false; W.st = freshStats();
+  checkNotices();
+  save();
+  netSend({ t: 'rclose' });
+}
+$('#nextDay').addEventListener('click', () => {
+  if (NET.mode === 'guest') { netCmd('nextday'); reportModal.hidden = true; return; }
+  doNextDay();
+});
+
+/* ================= main loop ================= */
+function repFactor() { return .5 + W.rep / 100; }
+function hourFactor(h) { return h < 10 ? .8 : h < 12 ? 1.05 : h < 14 ? 1.45 : h < 16 ? .85 : h < 19 ? 1.5 : .9; }
+function appeal() {
+  const kinds = new Set();
+  let plants = 0;
+  for (const c of cells) {
+    if (!c) continue;
+    if (c.product && c.stock > 0) kinds.add(c.product);
+    if (c.t === 'plant') plants++;
+  }
+  return .3 + .65 * Math.min(1, kinds.size / 10) + Math.min(.15, plants * .03);
+}
+
+function anyModal() { return !checkModal.hidden || !reportModal.hidden || !statsModal.hidden || !boardModal.hidden || !noticeModal.hidden || !$('#mpModal').hidden || !$('#mpLoad').hidden; }
+function update(dtRaw) {
+  const dt = Math.min(dtRaw, .05) * W.speed;
+  if (W.started && !anyModal()) stepPlayer(Math.min(dtRaw, .05) * Math.max(1, W.speed));
+  if (NET.mode === 'guest') return;
+  if (!W.started || dt <= 0) return;
+  simToast = true;
+  if (W.open) {
+    const dm = dt * MIN_PER_SEC;
+    W.minutes += dm;
+    if (W.customers.length < 30) {
+      W.spawnAcc += 6.5 * hourFactor(W.minutes / 60) * repFactor() * appeal() * dm / 60;
+      while (W.spawnAcc >= 1) { W.spawnAcc -= 1; spawnCustomer(); }
+    }
+    W.repAcc += dm;
+    if (W.repAcc >= 30) { W.repAcc -= 30; repCheck(); }
+    if (W.minutes >= DAY_END) {
+      W.minutes = DAY_END; W.reporting = true; W.open = false;
+      signEl.classList.remove('is-open'); signEl.setAttribute('aria-checked', 'false'); $('#signCap').textContent = 'Closed for the night';
+      toast('Closing time.');
+    }
+  }
+  for (const c of W.customers) stepCustomer(c, dt);
+  stepGuard(dt);
+  for (const c of W.customers) {
+    if (!(c.thief && c.alerted && !c.dead && c.basket.length)) continue;
+    if (W.players.some(pl => pl.active && Math.hypot(c.x - pl.x, c.y - pl.y) < .85)) { catchThief(c, false); break; }
+  }
+  for (const f of counters()) stepCounter(f, dt);
+  W.customers = W.customers.filter(c => !c.dead);
+  for (const c of W.customers) if (c.say) c.say.life -= Math.min(dtRaw, .05);
+  if (siren && !W.customers.some(c => c.alerted)) stopSiren();
+  for (const f of W.floats) f.age += dt;
+  if (W.alarmT > 0) W.alarmT -= dt;
+  W.floats = W.floats.filter(f => f.age < 1.4);
+  if (!W.open && !W.customers.length && W.pending > 0) {
+    const owed = W.pending; W.pending = 0; W.cash = r2(W.cash - owed);
+    toast('Restock deliveries paid: ' + money(owed));
+  }
+  if (W.reporting && !W.customers.length && !W.reportShown) showReport();
+  simToast = false;
+}
+
+const el = { cash: $('#cash'), clock: $('#clock'), day: $('#dayLabel'), bar: $('#dayBar'), sales: $('#sSales'), cust: $('#sCust'), walk: $('#sWalk'), rep: $('#repNum'), repBar: $('#repBar'), stars: $('#stars'), starsI: $('#stars i') };
+let uiTick = 0;
+function updateHud(dt) {
+  W.shownCash += (W.cash - W.shownCash) * Math.min(1, dt * 6);
+  if (Math.abs(W.cash - W.shownCash) < .01) W.shownCash = W.cash;
+  el.cash.textContent = money(W.shownCash);
+  el.cash.classList.toggle('neg', W.cash < 0);
+  el.clock.textContent = clock(W.minutes);
+  el.day.textContent = 'Day ' + W.day + (W.open ? ' · open' : ' · closed');
+  el.bar.style.width = clamp((W.minutes - DAY_START) / (DAY_END - DAY_START) * 100, 0, 100) + '%';
+  el.sales.textContent = money(W.st.rev);
+  el.cust.textContent = W.st.cust;
+  el.walk.textContent = W.st.walk;
+  el.rep.textContent = (W.rep / 20).toFixed(1) + ' ★';
+  el.starsI.style.width = W.rep + '%';
+  el.stars.title = 'Rating ' + (W.rep / 20).toFixed(1) + ' / 5';
+  const sv = Math.round(W.rep / 10) / 2;
+  if (W.lastStars !== null && W.lastStars !== sv && W.started) toast('Rating ' + (sv > W.lastStars ? 'up' : 'down') + ' to ' + sv.toFixed(1) + ' ★');
+  W.lastStars = sv;
+  el.repBar.style.width = W.rep + '%';
+  el.repBar.style.background = W.rep >= 60 ? 'var(--good)' : W.rep >= 35 ? 'var(--accent)' : 'var(--bad)';
+  uiTick += dt;
+  if (uiTick > .25) { uiTick = 0; refreshInspector(); refreshAlarmUi(); refreshBank(); refreshFeedback(); }
+}
+let last = performance.now(), saveT = 0;
+function frame(now) {
+  const dt = (now - last) / 1000; last = now;
+  try {
+    if (NET.mode !== 'solo' || (boardModal.hidden && noticeModal.hidden)) update(dt);
+    simToast = false;
+    netTick(dt);
+    renderLanes();
+    updateHud(dt);
+    refreshBillsUi();
+    render(now);
+    saveT += dt;
+    if (saveT > 5) { saveT = 0; save(); }
+  } catch (err) { console.error(err); }
+  requestAnimationFrame(frame);
+}
+
+
+/* ================= multiplayer ================= */
+const PEER_PREFIX = 'cornermarket-';
+const myId = Math.random().toString(36).slice(2) + Date.now().toString(36);
+const mpModal = $('#mpModal'), mpLoad = $('#mpLoad');
+let hostPeer = null, hostBC = null, joinAtt = null, loadShownAt = 0, loadTimer = 0, snapT = 0, posT = 0, lastPos = '';
+
+function netSend(o) { if (NET.link) { try { NET.link.send(o); } catch (e) { /* link gone */ } } }
+function netCmd(n, ...a) { netSend({ t: 'cmd', n, a }); return true; }
+function netSnd(n) { if (NET.mode === 'host' && NET.ready && (simToast || actor !== NET.me)) netSend({ t: 'snd', n }); }
+function runAs(i, fn) { const prev = actor; actor = i; try { fn(); } finally { actor = prev; } }
+
+let peerPromise = null;
+function loadPeer() {
+  if (window.Peer) return Promise.resolve(window.Peer);
+  if (peerPromise) return peerPromise;
+  peerPromise = new Promise((res, rej) => {
+    const sc = document.createElement('script');
+    sc.src = 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';
+    sc.onload = () => window.Peer ? res(window.Peer) : rej(new Error('no peer'));
+    sc.onerror = () => rej(new Error('blocked'));
+    document.head.appendChild(sc);
+    setTimeout(() => rej(new Error('timeout')), 7000);
+  });
+  peerPromise.catch(() => { peerPromise = null; });
+  return peerPromise;
+}
+const genCode = () => String(10000 + Math.floor(Math.random() * 90000));
+function bcOpen(code) { try { return typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('cornermarket-' + code); } catch (e) { return null; } }
+function wrapBC(bc, pid) { return { kind: 'bc', pid, send: o => bc.postMessage({ from: myId, to: pid, m: o }), close() {} }; }
+
+/* ----- fixtures / customers over the wire ----- */
+const SYNC = ['cash', 'day', 'minutes', 'open', 'speed', 'rep', 'name', 'reporting', 'alarm', 'alarmT', 'guardHired', 'loan', 'pending', 'bills', 'paidLog', 'hist', 'sold', 'board', 'st', 'everOpened', 'reportShown'];
+function buildSnap() {
+  const w = {};
+  for (const k of SYNC) w[k] = W[k];
+  const fx = [];
+  for (const c of all()) {
+    if (c.perm) continue;
+    const o = { t: c.t, x: c.x, y: c.y, r: c.r || 0, tiles: c.tiles, w: c.w, h: c.h };
+    if (c.px !== undefined) { o.px = c.px; o.py = c.py; }
+    if (c.product !== undefined) { o.product = c.product; o.stock = c.stock; o.price = c.price; o.auto = !!c.auto; }
+    if (c.t === 'counter') { o.cashier = !!c.cashier; o.cur = c._cur ? c._cur.id : 0; o.q = (c._q || []).map(u => u.id); }
+    fx.push(o);
+  }
+  const cu = W.customers.map(c => ({
+    id: c.id, x: c.x, y: c.y, jx: c.jx, jy: c.jy, shirt: c.shirt, skin: c.skin, hair: c.hair, state: c.state, face: c.face, walk: c.walk, mood: c.mood,
+    say: c.say && c.say.life > 0 ? c.say : null, alerted: !!c.alerted, thief: !!c.thief, wait: c.wait, patience: c.patience, gk: c.gripeKey, gp: c.gripePrice,
+    scan: c.scan || [], basket: c.basket.map(b => ({ key: b.key, q: b.q, price: b.price })), ctr: c.counter ? c.counter.tiles[0] : null
+  }));
+  const g = (W.guardHired && W.guard) ? { x: W.guard.x, y: W.guard.y, face: W.guard.face, walk: W.guard.walk } : null;
+  return {
+    w, fx, cu, g, sir: !!siren,
+    fl: W.floats.map(f => ({ x: f.x, y: f.y, t: f.t, col: f.col, age: f.age })),
+    p: W.players.map(p => ({ x: p.x, y: p.y, face: p.face, walk: p.walk, moving: p.moving, active: p.active }))
+  };
+}
+function makeShell() {
+  const a = new Array(COLS * ROWS).fill(null);
+  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+    if (!isShell(x, y)) continue;
+    a[idx(x, y)] = { t: (y === SHELL.y1 && DOOR_X.includes(x)) ? 'gate' : 'wall', perm: 1, x, y, w: 1, h: 1, tiles: [[x, y]] };
+  }
+  return a;
+}
+const selSig = () => W.sel ? [W.sel.t, W.sel.product, W.sel.auto, W.sel.cashier].join('|') : '';
+let boardSig = '';
+function applySnap(s, first) {
+  let sp = W.sel && W.sel.tiles ? W.sel.tiles[0] : null;
+  if (NET.pendingSel) sp = NET.pendingSel;
+  const was = selSig();
+  const oldC = new Map(W.customers.map(c => [c.id, c]));
+  const oldG = W.guard;
+  for (const k of SYNC) W[k] = s.w[k];
+  W.started = true;
+  cells = makeShell();
+  const byId = new Map();
+  const cu = s.cu.map(d => {
+    const o = oldC.get(d.id);
+    const c = Object.assign({}, d, { dead: false, list: [], counter: null, gripeKey: d.gk, gripePrice: d.gp, tx: d.x, ty: d.y, x: o ? o.x : d.x, y: o ? o.y : d.y });
+    byId.set(c.id, c);
+    return c;
+  });
+  for (const d of s.fx) {
+    const f = Object.assign({}, d, { _q: [], _cur: null });
+    for (const [tx, ty] of f.tiles) if (inb(tx, ty)) cells[idx(tx, ty)] = f;
+    if (d.t === 'counter') { f._cur = byId.get(d.cur) || null; f._q = (d.q || []).map(i => byId.get(i)).filter(Boolean); }
+  }
+  for (const c of cu) if (c.ctr) { const f = inb(c.ctr[0], c.ctr[1]) ? cells[idx(c.ctr[0], c.ctr[1])] : null; if (f) c.counter = f; }
+  W.customers = cu;
+  W.guard = s.g ? Object.assign({ state: 'post' }, s.g, { tx: s.g.x, ty: s.g.y, x: oldG ? oldG.x : s.g.x, y: oldG ? oldG.y : s.g.y }) : null;
+  W.floats = s.fl;
+  s.p.forEach((d, i) => {
+    const p = W.players[i];
+    if (i === NET.me) { p.active = true; if (first) { p.x = d.x; p.y = d.y; } return; }
+    p.x = d.x; p.y = d.y; p.face = d.face; p.walk = d.walk; p.moving = d.moving; p.active = d.active;
+    if (p.vx === undefined) { p.vx = d.x; p.vy = d.y; }
+  });
+  W.sel = null;
+  if (sp && inb(sp[0], sp[1])) {
+    const c = cells[idx(sp[0], sp[1])];
+    if (c && FIX[c.t]) { W.sel = c; if (NET.pendingSel) NET.pendingSel = null; }
+  }
+  W.ver++;
+  if (selSig() !== was) renderInspector(); else refreshInspector();
+  // keep the sign, speed buttons and modals in step with the host
+  signEl.classList.toggle('is-open', !!W.open);
+  signEl.setAttribute('aria-checked', String(!!W.open));
+  $('#signCap').textContent = W.open ? 'Click to close' : W.reporting ? 'Closed for the night' : W.board ? 'Click to open' : 'Needs a whiteboard';
+  document.querySelectorAll('#speed button').forEach(o => o.setAttribute('aria-pressed', String(+o.dataset.s === W.speed)));
+  const sn = $('#storeName'); if (document.activeElement !== sn) sn.value = W.name;
+  $('#tips').hidden = !!W.everOpened;
+  if (!W.reporting && !reportModal.hidden) reportModal.hidden = true;
+  if (siren && !s.sir) stopSiren();
+  if (!boardModal.hidden) {
+    const sig = W.bills.map(b => b.id).join(',') + '|' + W.board;
+    if (sig !== boardSig) { boardSig = sig; renderBoard(); }
+  }
+}
+
+/* ----- commands from the other player (host side) ----- */
+const fxAt = (x, y) => { x |= 0; y |= 0; if (!inb(x, y)) return null; const c = cells[idx(x, y)]; return c && FIX[c.t] ? c : null; };
+const CMD = {
+  place(a) { const sr = rot; rot = a[4] | 0; try { place(a[0] | 0, a[1] | 0, String(a[2]), !!a[3]); } finally { rot = sr; } },
+  erase(a) { demolish(a[0] | 0, a[1] | 0, !!a[2]); },
+  board(a) { const sr = rot; rot = a[5] | 0; try { placeBoard(a[0] | 0, a[1] | 0, !!a[2], a[3], a[4]); } finally { rot = sr; } },
+  prod(a) { const f = fxAt(a[0], a[1]); if (f && FIX[f.t].cap && P[a[2]] && P[a[2]].t === f.t) setProduct(f, a[2]); },
+  stock(a) { const f = fxAt(a[0], a[1]); if (f && FIX[f.t].cap) addStock(f, Math.max(1, Math.min(999, +a[2] || 0))); },
+  price(a) { const f = fxAt(a[0], a[1]); if (f && f.product && +a[2] > 0) { f.price = r2(Math.max(.05, +a[2])); saveSoon(); } },
+  flag(a) { const f = fxAt(a[0], a[1]); if (f) applyFlag(f, a[2], a[3]); },
+  hirecash(a) { const f = fxAt(a[0], a[1]); if (f && f.t === 'counter' && !f.cashier) hireCashier(f); },
+  hireguard() { hireGuard(); },
+  guard(a) { guardChk.checked = !!a[0]; guardChk.dispatchEvent(new Event('change')); },
+  alarm() { buyAlarm.click(); },
+  borrow() { loanBorrow.click(); },
+  repay(a) { repayLoan(+a[0] || 0); },
+  restockall() { restockAllNow(); },
+  paybill(a) { payBill(a[0] | 0); },
+  payall() { payAll(); },
+  open(a) { setOpen(!!a[0]); },
+  speed(a) { const n = +a[0]; if ([0, 1, 2, 4].includes(n)) setSpeed(n); },
+  scan(a) { const f = fxAt(a[0], a[1]); if (f && f.t === 'counter') scanItem(f, a[2] | 0); },
+  charge(a) { const f = fxAt(a[0], a[1]); if (f && f.t === 'counter') chargeLane(f); },
+  gripe(a) { const c = W.customers.find(o => o.id === a[0] && o.state === 'gripe'); const p = W.player; if (c && p && Math.hypot(c.x - p.x, c.y - p.y) < 2.2) hearGripe(c); },
+  nextday() { doNextDay(); }
+};
+
+/* ----- links ----- */
+function onNetMsg(m) {
+  if (!m || typeof m !== 'object') return;
+  NET.lastRx = performance.now();
+  if (NET.mode === 'host') hostMsg(m); else guestMsg(m);
+}
+function hostMsg(m) {
+  if (m.t === 'join') { netSend({ t: 'snap', s: buildSnap() }); }
+  else if (m.t === 'ready') {
+    const p = W.players[1];
+    p.active = true; p.x = 14.5; p.y = 16.5; p.vx = p.x; p.vy = p.y;
+    NET.ready = true;
+    hideLoading(); mpRefresh();
+    toast('Player 2 joined your store! They wear the blue tie.');
+  }
+  else if (m.t === 'pos') {
+    const p = W.players[1];
+    if (NET.ready && isFinite(m.x) && isFinite(m.y)) { p.x = clamp(+m.x, .3, COLS - .3); p.y = clamp(+m.y, .3, ROWS - .3); p.face = m.f < 0 ? -1 : 1; p.walk = +m.w || 0; p.moving = !!m.m; }
+  }
+  else if (m.t === 'cmd') { const fn = CMD[m.n]; if (fn && NET.ready) runAs(1, () => fn(Array.isArray(m.a) ? m.a : [])); }
+  else if (m.t === 'bye') { linkDown(NET.link); }
+}
+function guestMsg(m) {
+  switch (m.t) {
+    case 'snap': {
+      const first = NET.mode !== 'guest';
+      if (first) enterGuest();
+      applySnap(m.s, first);
+      if (first) { netSend({ t: 'ready' }); finishJoin(); }
+      break;
+    }
+    case 'toast': toast(m.m); break;
+    case 'snd': { const f = { hire: hireSound, coin: coinSound, caught: caughtSound, siren: sirenSound }[m.n]; if (f) f(); break; }
+    case 'wb': wbSay(m.m, m.k); break;
+    case 'sel': NET.pendingSel = [m.x, m.y]; break;
+    case 'report': $('#rTitle').textContent = m.title; $('#rTable').innerHTML = m.html; reportModal.hidden = false; break;
+    case 'rclose': reportModal.hidden = true; break;
+    case 'notice':
+      $('#ntTitle').textContent = m.title; $('#ntStamp').textContent = m.stamp; $('#ntBody').textContent = m.body; $('#ntTable').innerHTML = m.table;
+      $('#ntGo').hidden = !m.go; noticeModal.hidden = false; break;
+    case 'bye': linkDown(NET.link); break;
+    case 'full': joinFail('That game already has two players.'); break;
+  }
+}
+function linkUp(link, role) {
+  NET.link = link; NET.lastRx = performance.now();
+  if (role === 'host') {
+    NET.mode = 'host'; NET.ready = false;
+    W.players[1].active = false;
+    showLoading('A friend is joining…', 'host');
+    mpRefresh();
+  } else {
+    joinCleanup(link);
+    setLoadTitle('Joining ' + NET.code);
+    netSend({ t: 'join' });
+    NET.firstSnapTimer = setTimeout(() => { if (NET.mode !== 'guest') { try { link.close(); } catch (e) {} NET.link = null; joinFail('The host took too long to respond.'); } }, 12000);
+  }
+}
+function linkDown(link) {
+  if (!link || NET.link !== link) return;
+  try { link.close(); } catch (e) { /* already closed */ }
+  NET.link = null;
+  if (NET.mode === 'guest') {
+    $('#mpLoadTitle').textContent = 'Disconnected';
+    $('#mpLoadStep').textContent = 'The host closed the store.';
+    $('#mpLoadBtn').hidden = false; $('#mpLoadCancel').hidden = true;
+    mpLoad.hidden = false; stopLoadSteps();
+  } else if (NET.mode === 'host') {
+    NET.mode = 'solo'; NET.ready = false; W.players[1].active = false;
+    hideLoading(true); mpRefresh();
+    toast('Player 2 left the store.');
+  } else if (NET.joining) joinFail('Connection lost.');
+}
+function enterGuest() {
+  NET.mode = 'guest'; NET.me = 1; actor = 1; NET.ready = true; NET.joining = false;
+  clearTimeout(NET.firstSnapTimer);
+  stopSiren(true);
+  [checkModal, reportModal, statsModal, boardModal, noticeModal].forEach(m => { m.hidden = true; });
+  W.sel = null; setTool('select');
+  $('#newGame').hidden = true; $('#storeName').disabled = true;
+  W.customers = []; W.floats = []; W.guard = null; W.reporting = false;
+}
+function finishJoin() { hideLoading(); mpModal.hidden = true; mpRefresh(); toast('Connected! Walk with WASD. You wear the blue tie.'); }
+
+/* ----- hosting ----- */
+function stopHosting() {
+  NET.hosting = false;
+  try { if (hostPeer) hostPeer.destroy(); } catch (e) { /* ignore */ }
+  try { if (hostBC) hostBC.close(); } catch (e) { /* ignore */ }
+  hostPeer = null; hostBC = null; NET.online = null;
+}
+function startHosting() {
+  if (NET.hosting || !W.started || NET.mode !== 'solo') return;
+  NET.hosting = true; NET.code = genCode(); NET.online = null;
+  openHostBC(); openHostPeer(); mpRefresh();
+}
+function openHostBC() {
+  hostBC = bcOpen(NET.code);
+  if (!hostBC) return;
+  const bc = hostBC;
+  bc.onmessage = ev => {
+    const d = ev.data;
+    if (!d || !d.m || d.from === myId || (d.to && d.to !== myId)) return;
+    if (d.m.t === 'hello') {
+      if (NET.link) { if (NET.link.pid !== d.from) bc.postMessage({ from: myId, to: d.from, m: { t: 'full' } }); return; }
+      linkUp(wrapBC(bc, d.from), 'host');
+      bc.postMessage({ from: myId, to: d.from, m: { t: 'welcome' } });
+    } else if (NET.link && NET.link.pid === d.from) onNetMsg(d.m);
+  };
+}
+async function openHostPeer() {
+  let Peer;
+  try { Peer = await loadPeer(); } catch (e) { NET.online = false; mpRefresh(); return; }
+  if (!NET.hosting) return;
+  const peer = new Peer(PEER_PREFIX + NET.code);
+  hostPeer = peer;
+  peer.on('open', () => { NET.online = true; mpRefresh(); });
+  peer.on('connection', conn => {
+    let link = null;
+    conn.on('data', d => { if (link && NET.link === link) onNetMsg(d); });
+    conn.on('open', () => {
+      if (NET.link) { try { conn.send({ t: 'full' }); } catch (e) {} setTimeout(() => conn.close(), 400); return; }
+      link = { kind: 'peer', send: o => conn.send(o), close: () => conn.close() };
+      conn.on('close', () => linkDown(link));
+      conn.on('error', () => linkDown(link));
+      linkUp(link, 'host');
+    });
+  });
+  peer.on('error', err => {
+    if (err && err.type === 'unavailable-id') {
+      try { peer.destroy(); } catch (e) {}
+      try { if (hostBC) hostBC.close(); } catch (e) {}
+      NET.code = genCode(); openHostBC(); openHostPeer(); mpRefresh();
+    } else { NET.online = false; mpRefresh(); }
+  });
+}
+
+/* ----- joining ----- */
+function joinCleanup(keep) {
+  const a = joinAtt;
+  if (!a) return;
+  clearTimeout(a.timer); clearTimeout(a.fail); clearInterval(a.ping);
+  if (keep && keep.kind === 'peer') { try { a.bc && a.bc.close(); } catch (e) {} }
+  else if (keep && keep.kind === 'bc') { try { a.conn && a.conn.close(); } catch (e) {} try { a.peer && a.peer.destroy(); } catch (e) {} }
+  else { try { a.bc && a.bc.close(); } catch (e) {} try { a.conn && a.conn.close(); } catch (e) {} try { a.peer && a.peer.destroy(); } catch (e) {} }
+  joinAtt = null;
+}
+function joinFail(msg) {
+  clearTimeout(NET.firstSnapTimer);
+  joinCleanup(null);
+  if (NET.link) { try { NET.link.close(); } catch (e) {} NET.link = null; }
+  NET.joining = false;
+  hideLoading(true);
+  if (NET.mode === 'solo') { mpModal.hidden = false; $('#mpMsg').textContent = msg || ''; mpRefresh(); }
+}
+function joinStart(code) {
+  code = (code || '').trim();
+  const msgEl = $('#mpMsg');
+  if (!/^\d{5}$/.test(code)) { msgEl.textContent = 'Enter the 5-digit code from your friend.'; return; }
+  if (NET.mode !== 'solo' || NET.joining) return;
+  if (NET.hosting && code === NET.code) { msgEl.textContent = "That's your own code. Ask your friend for theirs."; return; }
+  msgEl.textContent = '';
+  stopHosting();
+  NET.joining = true; NET.code = code;
+  mpModal.hidden = true;
+  showLoading('Joining ' + code, 'guest');
+  const a = joinAtt = { bc: null, peer: null, conn: null };
+  const bc = bcOpen(code);
+  if (bc) {
+    a.bc = bc;
+    bc.onmessage = ev => {
+      const d = ev.data;
+      if (!d || !d.m || d.to !== myId) return;
+      if (d.m.t === 'welcome' && !NET.link) linkUp(wrapBC(bc, d.from), 'guest');
+      else if (d.m.t === 'full') joinFail('That game already has two players.');
+      else if (NET.link && NET.link.pid === d.from) onNetMsg(d.m);
+    };
+    const ping = () => { if (!NET.link && NET.joining) bc.postMessage({ from: myId, m: { t: 'hello' } }); };
+    ping(); a.ping = setInterval(ping, 500);
+  }
+  loadPeer().then(Peer => {
+    if (!NET.joining || joinAtt !== a) return;
+    const peer = new Peer(); a.peer = peer;
+    peer.on('open', () => {
+      if (!NET.joining || joinAtt !== a) return;
+      const conn = peer.connect(PEER_PREFIX + code, { serialization: 'json', reliable: true }); a.conn = conn;
+      let link = null;
+      conn.on('data', d => {
+        if (d && d.t === 'full' && !link) { joinFail('That game already has two players.'); return; }
+        if (link && NET.link === link) onNetMsg(d);
+      });
+      conn.on('open', () => {
+        if (NET.link || !NET.joining) { conn.close(); return; }
+        link = { kind: 'peer', send: o => conn.send(o), close: () => conn.close() };
+        conn.on('close', () => linkDown(link));
+        linkUp(link, 'guest');
+      });
+    });
+    peer.on('error', err => {
+      if (err && err.type === 'peer-unavailable' && joinAtt === a) a.fail = setTimeout(() => { if (!NET.link && NET.joining) joinFail('No game found with code ' + code + '.'); }, 2500);
+    });
+  }).catch(() => {});
+  a.timer = setTimeout(() => { if (!NET.link && NET.joining) joinFail('No game found with code ' + code + '.'); }, 14000);
+}
+
+/* ----- loading screen ----- */
+const LOAD_STEPS = ['Finding the store…', 'Unlocking the front door…', 'Stocking the shelves…', 'Hiring a very serious cashier…', 'Switching on the neon sign…', 'Straightening the ties…'];
+function setLoadTitle(t) { $('#mpLoadTitle').textContent = t; }
+function stopLoadSteps() { clearInterval(loadTimer); loadTimer = 0; }
+function showLoading(title, role) {
+  setLoadTitle(title);
+  $('#mpLoadBtn').hidden = true; $('#mpLoadCancel').hidden = false;
+  mpLoad.hidden = false; loadShownAt = performance.now();
+  let i = 0; const step = $('#mpLoadStep'); step.textContent = LOAD_STEPS[0];
+  stopLoadSteps();
+  loadTimer = setInterval(() => { i = (i + 1) % LOAD_STEPS.length; step.textContent = LOAD_STEPS[i]; }, 1500);
+}
+function hideLoading(now) {
+  const wait = now ? 0 : Math.max(0, 2200 - (performance.now() - loadShownAt));
+  setTimeout(() => { if (NET.joining && NET.mode !== 'guest') return; mpLoad.hidden = true; stopLoadSteps(); }, wait);
+}
+$('#mpLoadCancel').addEventListener('click', () => {
+  if (NET.mode === 'host') { netSend({ t: 'bye' }); linkDown(NET.link); }
+  else joinFail('');
+});
+$('#mpLoadBtn').addEventListener('click', () => location.reload());
+
+/* ----- menu ----- */
+function mpRefresh() {
+  const codeEl = $('#mpCode'), stat = $('#mpStat'), leave = $('#mpLeave');
+  $('#mpBtn').classList.toggle('on', NET.hosting || NET.mode !== 'solo');
+  const guest = NET.mode === 'guest';
+  $('#mpHostBox').hidden = guest; $('#mpJoinBox').hidden = guest || NET.mode === 'host';
+  $('#mpConn').hidden = !guest;
+  if (guest) $('#mpConn').textContent = "You're playing in a friend's store. You wear the blue tie.";
+  const live = NET.hosting && W.started;
+  codeEl.classList.toggle('off', !live);
+  codeEl.innerHTML = '';
+  (live ? NET.code : '-----').split('').forEach(ch => { const d = document.createElement('span'); d.className = 'd'; d.textContent = ch; codeEl.appendChild(d); });
+  stat.textContent = !W.started ? 'Deposit your start-up check first to host a game.'
+    : NET.mode === 'host' ? (NET.ready ? 'Player 2 is in your store.' : 'Player 2 is joining…')
+    : NET.online === false ? 'Online play is blocked here, so only tabs in this same browser can join.'
+    : NET.online === null ? 'Opening your game…'
+    : 'Share this code. Your friend types it under Join game.';
+  leave.hidden = !(guest || NET.mode === 'host');
+  leave.textContent = guest ? 'Leave game' : 'Disconnect player';
+}
+function openMp() {
+  mpModal.hidden = false; $('#mpMsg').textContent = '';
+  if (NET.mode === 'solo' && !NET.joining) startHosting();
+  mpRefresh();
+  if (NET.mode === 'solo') setTimeout(() => $('#mpJoin').blur(), 0);
+}
+$('#mpBtn').addEventListener('click', openMp);
+$('#chkJoin').addEventListener('click', openMp);
+$('#mpClose').addEventListener('click', () => { mpModal.hidden = true; });
+mpModal.addEventListener('click', e => { if (e.target === mpModal) mpModal.hidden = true; });
+$('#mpGo').addEventListener('click', () => joinStart($('#mpJoin').value));
+$('#mpJoin').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); joinStart($('#mpJoin').value); } });
+$('#mpJoin').addEventListener('input', e => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 5); $('#mpMsg').textContent = ''; });
+$('#mpCode').addEventListener('click', () => { if (NET.hosting && navigator.clipboard) navigator.clipboard.writeText(NET.code).then(() => { $('#mpMsg').textContent = ''; toast('Code copied'); }).catch(() => {}); });
+$('#mpLeave').addEventListener('click', () => {
+  if (NET.mode === 'guest') { netSend({ t: 'bye' }); location.reload(); }
+  else if (NET.mode === 'host') { netSend({ t: 'bye' }); linkDown(NET.link); }
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !mpModal.hidden) mpModal.hidden = true; });
+window.addEventListener('pagehide', () => { if (NET.link) netSend({ t: 'bye' }); });
+
+/* ----- per-frame network work ----- */
+function netTick(dt) {
+  if (NET.mode === 'solo') return;
+  const k = Math.min(1, dt * 14);
+  W.players.forEach((p, i) => {
+    if (i === NET.me) return;
+    if (p.vx === undefined) { p.vx = p.x; p.vy = p.y; }
+    p.vx += (p.x - p.vx) * k; p.vy += (p.y - p.vy) * k;
+  });
+  if (NET.mode === 'guest') {
+    for (const c of W.customers) if (c.tx !== undefined) { c.x += (c.tx - c.x) * k; c.y += (c.ty - c.y) * k; }
+    const g = W.guard; if (g && g.tx !== undefined) { g.x += (g.tx - g.x) * k; g.y += (g.ty - g.y) * k; }
+    for (const f of W.floats) f.age += dt;
+    posT += dt;
+    if (posT > .06) {
+      posT = 0;
+      const p = W.players[NET.me], key = [p.x.toFixed(2), p.y.toFixed(2), p.moving ? 1 : 0].join();
+      if (key !== lastPos) { lastPos = key; netSend({ t: 'pos', x: p.x, y: p.y, f: p.face, w: p.walk, m: p.moving }); }
+    }
+  } else if (NET.link) {
+    snapT += dt;
+    if (snapT > .09) { snapT = 0; netSend({ t: 'snap', s: buildSnap() }); }
+  }
+}
+setInterval(() => {
+  if (!NET.link) return;
+  netSend({ t: 'hb' });
+  if (performance.now() - NET.lastRx > 15000) linkDown(NET.link);
+}, 1000);
+
+/* ================= boot ================= */
+resetWorld(false);
+setTool('select');
+if (load()) { syncUiToWorld(); checkNotices(); }
+else startNew();
+window.addEventListener('pagehide', save);
+window.addEventListener('beforeunload', save);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') save(); });
+requestAnimationFrame(frame);
+})();
+</script>
+
+<script>
+(function () {
+  var closed = { bank: 1, security: 1, tips: 1 };
+  document.querySelectorAll('.side .card').forEach(function (card) {
+    var h = card.querySelector(':scope > h3'); if (!h) return;
+    h.tabIndex = 0; h.setAttribute('role', 'button');
+    function set(c) { card.classList.toggle('collapsed', c); h.setAttribute('aria-expanded', String(!c)); }
+    set(!!closed[card.id]);
+    h.addEventListener('click', function () { set(!card.classList.contains('collapsed')); });
+    h.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); set(!card.classList.contains('collapsed')); } });
+  });
+})();
+</script>
+</body></html>

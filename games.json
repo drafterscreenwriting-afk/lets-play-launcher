@@ -1,0 +1,39 @@
+[
+  {
+    "id": "tiny-angler",
+    "name": "Tiny Angler",
+    "folder": "Tiny Angler",
+    "file": "Tiny-Angler.html",
+    "color": "yellow",
+    "tag": "Fishing",
+    "desc": "Cast your line and reel in a bigger catch."
+  },
+  {
+    "id": "fps-chess",
+    "name": "FPS Chess",
+    "folder": "FPS Chess",
+    "file": "fps-chess.html",
+    "color": "pink",
+    "tag": "Multiplayer",
+    "desc": "Chess where every capture is settled in a first-person duel. Play a friend over the internet."
+  },
+  {
+    "id": "retail-tycoon",
+    "name": "Retail Tycoon",
+    "folder": "Retail Tycoon",
+    "file": "Retail-Tycoon.html",
+    "color": "white",
+    "tag": "Management",
+    "desc": "Run your own corner shop. Stock the shelves, hire staff, and keep the books in the black.",
+    "hideCss": "#cb{display:none !important}"
+  },
+  {
+    "id": "rogue-road",
+    "name": "Rogue Road",
+    "folder": "Rogue Road",
+    "file": "RogueRoad.html",
+    "color": "green",
+    "tag": "Roguelike",
+    "desc": "Tune up your car in the garage, hit the road, and climb the leaderboard."
+  }
+]
